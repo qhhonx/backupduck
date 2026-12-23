@@ -5,6 +5,37 @@ import XCTest
 @testable import BackupDuck
 
 @MainActor final class BackgroundTests: XCTestCase {
+  #if targetEnvironment(simulator)
+  func testLargeHistoryAndLibraryStatesUseTheSamePendingQueue() async throws {
+    await BackupModel.shared.open()
+    let receiver = UUID().uuidString
+    let start = try await Bridge.call(["op": "history_control", "receiver_id": receiver, "action": "start"])
+    let run = try JSONDecoder().decode(HistoricalImportStatus.self, from: start).run
+    for batch in 0..<6 {
+      let unrelated = (0..<10000).map { "other-\(batch)-\($0)" }
+      _ = try await Bridge.call(["op": "schedule_sources", "receiver_id": receiver, "sources": unrelated])
+    }
+    for batch in 0..<34 {
+      let members = (0..<200).map { ["member-\(batch)-\($0)", "1"] }
+      _ = try await Bridge.call(["op": "history_batch", "receiver_id": receiver,
+        "run": run, "sources": members, "finished": batch == 33])
+    }
+    let reply = try await Bridge.call(["op": "history_status", "receiver_id": receiver])
+    let status = try JSONDecoder().decode(HistoricalImportStatus.self, from: reply)
+    XCTAssertEqual(status.checked, 6800)
+    XCTAssertEqual(status.pending, 6800)
+    XCTAssertEqual(status.published, 0)
+    XCTAssertFalse(status.isSaved)
+    let page = (0..<200).map { ["member-33-\($0)", "1"] }
+    let data = try await Bridge.call(["op": "source_states", "receiver_id": receiver,
+      "include_pending": true, "sources": page + [["missing", "1"]]])
+    let states = try JSONDecoder().decode([String: String].self, from: data)
+    XCTAssertEqual(states.count, 200)
+    XCTAssertTrue(page.allSatisfy { states[$0[0]] == "preparing" })
+    XCTAssertNil(states["missing"])
+  }
+  #endif
+
   func testSelectedBackupGuardsPreserveDraftWithoutCreatingQueue() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("selection-guard-" + UUID().uuidString)
     let model = BackupModel(root: root)

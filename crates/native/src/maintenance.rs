@@ -9,6 +9,17 @@ pub use history::HistoryAction;
 pub use preparation::PreparationRegistration;
 use rusqlite::{params, Connection};
 
+// Probe each key separately. Putting the OR inside a scan of pending_sources
+// makes every history member and visible library item walk the receiver's queue.
+// A source may have both a legacy entry and multiple preparation requests.
+const PENDING_SOURCE_MATCH: &str = "
+    EXISTS (SELECT 1 FROM pending_sources p
+            WHERE p.receiver=h.receiver AND p.source=h.source)
+    OR EXISTS (SELECT 1 FROM source_preparations r
+               WHERE r.receiver=h.receiver AND r.source_ref=h.source
+                 AND EXISTS (SELECT 1 FROM pending_sources p
+                             WHERE p.receiver=r.receiver AND p.source=r.request))";
+
 #[cfg(test)]
 mod ordering_tests {
     use super::*;
@@ -456,16 +467,15 @@ impl Maintenance {
         if sources.len() > 400 {
             return Err(Error::Invalid("source window".into()));
         }
-        let mut query = self
-            .conn
-            .prepare("SELECT COUNT(*) FROM pending_sources p WHERE receiver=?1 AND (source=?2 OR EXISTS(SELECT 1 FROM source_preparations r WHERE r.receiver=p.receiver AND r.request=p.source AND r.source_ref=?2))")
-            .map_err(database)?;
+        let sql =
+            format!("SELECT {PENDING_SOURCE_MATCH} FROM (SELECT ?1 AS receiver, ?2 AS source) h");
+        let mut query = self.conn.prepare(&sql).map_err(database)?;
         let mut result = std::collections::BTreeMap::new();
         for (id, _) in sources {
-            let count: i64 = query
+            let pending: bool = query
                 .query_row(params![receiver, id], |r| r.get(0))
                 .map_err(database)?;
-            if count > 0 {
+            if pending {
                 result.insert(id.clone(), "preparing".into());
             }
         }

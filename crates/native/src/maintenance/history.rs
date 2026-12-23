@@ -19,6 +19,14 @@ pub struct HistoryStatus {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub preparations: Vec<Value>,
 }
+
+fn history_counts_sql() -> String {
+    format!(
+        "SELECT COUNT(*), COUNT(CASE WHEN {PENDING_SOURCE_MATCH} THEN 1 END)
+         FROM history_members h WHERE h.receiver=?1"
+    )
+}
+
 impl Maintenance {
     pub fn history_status(&self, receiver: &str) -> Result<Option<HistoryStatus>> {
         let run: Option<(i64, String, Option<String>)> = self
@@ -30,11 +38,23 @@ impl Maintenance {
             )
             .optional()
             .map_err(database)?;
-        run.map(|(run,state,snapshot_id)| {
-            let checked = self.conn.query_row("SELECT COUNT(*) FROM history_members WHERE receiver=?1", [receiver], |r|r.get(0)).map_err(database)?;
-            let pending = self.conn.query_row("SELECT COUNT(*) FROM history_members h WHERE h.receiver=?1 AND EXISTS(SELECT 1 FROM pending_sources p WHERE p.receiver=h.receiver AND (p.source=h.source OR EXISTS(SELECT 1 FROM source_preparations r WHERE r.receiver=p.receiver AND r.request=p.source AND r.source_ref=h.source)))", [receiver], |r|r.get(0)).map_err(database)?;
-            Ok(HistoryStatus {run,state,checked,pending,snapshot_id,preparations:Vec::new()})
-        }).transpose()
+        run.map(|(run, state, snapshot_id)| {
+            let (checked, pending) = self
+                .conn
+                .query_row(&history_counts_sql(), [receiver], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })
+                .map_err(database)?;
+            Ok(HistoryStatus {
+                run,
+                state,
+                checked,
+                pending,
+                snapshot_id,
+                preparations: Vec::new(),
+            })
+        })
+        .transpose()
     }
     #[cfg(test)]
     pub fn history_control(&self, receiver: &str, action: HistoryAction) -> Result<HistoryStatus> {
@@ -221,6 +241,59 @@ impl Maintenance {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pending_counts_probe_source_keys_and_count_each_member_once() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "backupduck-history-counts-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let m = Maintenance::open(&root).unwrap();
+        let empty = m.history_control("a", HistoryAction::Start).unwrap();
+        assert_eq!((empty.checked, empty.pending), (0, 0));
+        m.conn
+            .execute_batch(
+                "
+            INSERT INTO history_members(receiver,source,revision) VALUES
+                ('a','both','1'),('a','indirect','1'),('a','finished','1'),
+                ('a','legacy','1'),('b','unrelated','1');
+            INSERT INTO pending_sources(receiver,source,retry_at) VALUES
+                ('a','both',0),('a','r1',0),('a','r2',0),('a','r3',99),
+                ('a','legacy',99),('b','finished',0),('b','r4',0);
+            INSERT INTO source_preparations(receiver,request,source_ref,repeating) VALUES
+                ('a','r1','both',0),('a','r2','indirect',0),('a','r3','indirect',1),
+                ('a','r4','finished',0),('b','r1','finished',0);
+            WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<4096)
+            INSERT INTO pending_sources(receiver,source) SELECT 'a','extra-'||n FROM ids;
+            INSERT INTO source_preparations(receiver,request,source_ref,repeating)
+                SELECT receiver,source,source,0 FROM pending_sources WHERE source LIKE 'extra-%';
+        ",
+            )
+            .unwrap();
+        let status = m.history_status("a").unwrap().unwrap();
+        assert_eq!((status.checked, status.pending), (4, 3));
+        let sources =
+            ["both", "indirect", "finished", "legacy"].map(|id| (id.to_owned(), "1".to_owned()));
+        let states = m.pending_states("a", &sources).unwrap();
+        assert_eq!(
+            states.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["both", "indirect", "legacy"]
+        );
+
+        // Count VM operations rather than timing the machine running the test.
+        // Even one pass over unrelated requests would exceed this budget.
+        let mut stmt = m.conn.prepare(&history_counts_sql()).unwrap();
+        let pending: i64 = stmt.query_row(["a"], |row| row.get(1)).unwrap();
+        assert_eq!(pending, 3);
+        assert!(stmt.get_status(rusqlite::StatementStatus::VmStep) < 2000);
+        drop(stmt);
+        drop(m);
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn history_is_resumable_idempotent_and_receiver_scoped() {
         let root = std::env::temp_dir().join(format!("backupduck-history-{}", std::process::id()));
