@@ -22,19 +22,36 @@ internal fun Instrumentation.checkCleanupUnlock(): String = runBlocking {
     check(!CleanupUnlock.needsManualUnlock(true, false))
     check(!CleanupUnlock.needsManualUnlock(false, true))
     check(uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN))
-    repeat(20) { if (!power.isInteractive && keyguard.isKeyguardLocked) return@repeat; delay(100) }
-    check(!power.isInteractive && keyguard.isKeyguardLocked) { "test_device_did_not_lock" }
+    check(withTimeoutOrNull(5_000) {
+        while (power.isInteractive) delay(100)
+        true
+    } == true) { "test_device_did_not_sleep" }
+    delay(500)
+    val swipe = keyguard.isKeyguardLocked
     // Simulate a denied activity launch, then cancellation. The next request
     // must remain usable, with no late callback unlocking an abandoned request.
     val deniedLaunch = object : ContextWrapper(targetContext) {
         override fun startActivity(intent: Intent) = Unit
     }
     check(withTimeoutOrNull(300) { CleanupUnlock.ensureReady(deniedLaunch) } == null)
-    check(!power.isInteractive && keyguard.isKeyguardLocked)
+    check(!power.isInteractive && keyguard.isKeyguardLocked == swipe)
     check(CleanupUnlock.ensureReady(targetContext)) { "non_secure_unlock_failed" }
     check(power.isInteractive && !keyguard.isKeyguardLocked)
+    // Simulate a lock between launch and the first sample without opening Photos.
+    var opens = 0
+    check(openCleanupTarget(true, { power.isInteractive && !keyguard.isKeyguardLocked },
+        { CleanupUnlock.ensureReady(targetContext) }) {
+        if (++opens == 1) {
+            check(uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN))
+            check(withTimeoutOrNull(5_000) {
+                while (power.isInteractive || (swipe && !keyguard.isKeyguardLocked)) delay(100)
+                true
+            } == true)
+        }
+    })
+    check(opens == 2 && power.isInteractive && !keyguard.isKeyguardLocked)
     // Already unlocked is a no-op. Stale activity callbacks cannot complete a new request.
     withContext(Dispatchers.Main) { CleanupUnlock.complete("stale-request", false) }
     check(CleanupUnlock.ensureReady(targetContext))
-    "PASS: secure-lock policy; cancelled/denied launch recovery; real screen-off non-secure unlock; already-unlocked path; no Google Photos actions"
+    "PASS: secure-lock policy; cancelled/denied launch recovery; real screen-off non-secure unlock (swipe=$swipe); automatic launch relock recovery; already-unlocked path; no Google Photos actions"
 }

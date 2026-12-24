@@ -3,11 +3,15 @@ package app.backupduck
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.view.WindowManager
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.ref.WeakReference
@@ -52,6 +56,8 @@ internal object CleanupUnlock {
 
 /** Visible only while waking; it never displays or enters credentials. */
 class CleanupUnlockActivity : BackupDuckActivity() {
+    private val wake = CleanupWakeCheck()
+    private var wakeLease: PowerManager.WakeLock? = null
     private var requested = false
     private val requestID get() = intent.getStringExtra("request")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,24 +72,46 @@ class CleanupUnlockActivity : BackupDuckActivity() {
         setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(cleanupWakeContent(this))
+        // Older Android releases can immediately pause the window in doze,
+        // before setTurnScreenOn has taken effect. Only an attached, live
+        // request on a device without credentials may wake the display.
+        if (Build.VERSION.SDK_INT < 33 && !keyguard.isKeyguardSecure) {
+            val power = getSystemService(PowerManager::class.java)
+            if (!power.isInteractive) {
+                @Suppress("DEPRECATION")
+                val lease = power.newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK or
+                    PowerManager.ACQUIRE_CAUSES_WAKEUP, "BackupDuck:cleanup-wake")
+                lease.acquire(5_000L)
+                wakeLease = lease
+            }
+        }
     }
     override fun onPostResume() {
         super.onPostResume()
         if (requested || isFinishing) return
         requested = true
-        window.decorView.post {
-            if (isFinishing) return@post
+        lifecycleScope.launch {
             val keyguard = getSystemService(KeyguardManager::class.java)
-            if (CleanupUnlock.needsManualUnlock(keyguard.isKeyguardLocked, keyguard.isKeyguardSecure)) {
-                complete(false)
-            } else if (!keyguard.isKeyguardLocked) {
-                complete(getSystemService(PowerManager::class.java).isInteractive)
-            } else {
-                keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-                    override fun onDismissSucceeded() = complete(!keyguard.isKeyguardLocked)
-                    override fun onDismissCancelled() = complete(false)
-                    override fun onDismissError() = complete(false)
-                })
+            val power = getSystemService(PowerManager::class.java)
+            // The caller owns the timeout and finishes this activity on cancellation.
+            while (!isFinishing) {
+                delay(100)
+                if (isFinishing || isDestroyed) return@launch
+                when (wake.check(power.isInteractive, keyguard.isKeyguardLocked,
+                    keyguard.isKeyguardSecure, hasWindowFocus())) {
+                    CleanupWakeCheck.Step.WAIT -> continue
+                    CleanupWakeCheck.Step.READY -> { complete(true); return@launch }
+                    CleanupWakeCheck.Step.STOP -> { complete(false); return@launch }
+                    CleanupWakeCheck.Step.DISMISS -> {
+                        keyguard.requestDismissKeyguard(this@CleanupUnlockActivity,
+                            object : KeyguardManager.KeyguardDismissCallback() {
+                                // Android can report success before the keyguard has gone.
+                                // Only the subsequent live checks can declare readiness.
+                                override fun onDismissError() = wake.dismissError()
+                                override fun onDismissCancelled() = complete(false)
+                            })
+                    }
+                }
             }
         }
     }
@@ -92,6 +120,8 @@ class CleanupUnlockActivity : BackupDuckActivity() {
         finish()
     }
     override fun onDestroy() {
+        wakeLease?.let { if (it.isHeld) it.release() }
+        wakeLease = null
         CleanupUnlock.complete(requestID, false)
         super.onDestroy()
     }

@@ -82,19 +82,7 @@ class PhotosProbeService : AccessibilityService() {
                             NativeBridge.request(JSONObject().put("op", "receiver_transfer_hold").put("held", true))
                         }
                     }
-                    val keyguard = getSystemService(KeyguardManager::class.java)
-                    if (CleanupUnlock.needsManualUnlock(keyguard.isKeyguardLocked, keyguard.isKeyguardSecure)) {
-                        cleanup.report("locked"); updateOperation("locked", false)
-                        return@withLock
-                    }
-                    if (keyguard.isKeyguardLocked || !getSystemService(PowerManager::class.java).isInteractive) {
-                        updateOperation("waking", true)
-                        if (!CleanupUnlock.ensureReady(this@PhotosProbeService)) {
-                            cleanup.report("unlock_failed"); updateOperation("unlock_failed", false)
-                            return@withLock
-                        }
-                        updateOperation("unlocked", true)
-                    }
+                    if (!prepareScreen()) return@withLock
                     // The visible UI belongs to Google Photos, so our Activity's
                     // KEEP_SCREEN_ON cannot cover it. Bound this legacy screen lease
                     // to the operation, with an OS timeout even if our coroutine stops.
@@ -104,8 +92,11 @@ class PhotosProbeService : AccessibilityService() {
                     lease.acquire(if (bind) 45_000L else 315_000L)
                     screenLease = lease
                     val launch = packageManager.getLaunchIntentForPackage(PHOTOS_PACKAGE) ?: error("unavailable")
-                    startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    delay(1_200)
+                    if (!openCleanupTarget(automatic = !bind && returnRoute == null,
+                        ready = ::screenReady, wake = ::prepareScreen) {
+                            startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            delay(1_200)
+                        }) return@withLock
                     var state = if (cleanup.pending) cleanup.state else JSONObject().put("phase", "home").put("backs", 0).put("actions", 0)
                     val deadline = SystemClock.elapsedRealtime() + if (bind) 30_000 else 300_000
                     var bindBacks = 0
@@ -203,6 +194,25 @@ class PhotosProbeService : AccessibilityService() {
             }
         }
     }
+    private fun screenReady() = getSystemService(PowerManager::class.java).isInteractive &&
+        !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    private suspend fun prepareScreen(): Boolean {
+        if (screenReady()) return true
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (!keyguard.isKeyguardSecure) {
+            updateOperation("waking", true)
+            if (CleanupUnlock.ensureReady(this)) {
+                updateOperation("unlocked", true)
+                return true
+            }
+        }
+        val reason = if (keyguard.isKeyguardSecure) "locked" else "unlock_failed"
+        cleanup.report(reason)
+        updateOperation(reason, false)
+        return false
+    }
+
     private fun updateOperation(reason: String, running: Boolean) {
         if (mutableState.value.observation != reason) scope.launch(Dispatchers.IO) {
             runCatching { NativeBridge.request(JSONObject().put("op", "record_event").put("receiver", true).put("code", "photos_cleanup_" + reason)) }
@@ -211,7 +221,7 @@ class PhotosProbeService : AccessibilityService() {
     }
     @Suppress("DEPRECATION")
     private fun click(suffix: String, labels: Set<String>? = null): Boolean {
-        if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) return false
+        if (!screenReady()) return false
         val root = rootInActiveWindow ?: return false
         try {
             if (root.packageName?.toString() != PHOTOS_PACKAGE) return false
@@ -234,7 +244,7 @@ class PhotosProbeService : AccessibilityService() {
     }
     @Suppress("DEPRECATION")
     private fun capture(includeAccount: Boolean = false): JSONObject {
-        val result = JSONObject().put("package", "").put("locked", getSystemService(KeyguardManager::class.java).isKeyguardLocked)
+        val result = JSONObject().put("package", "").put("locked", !screenReady())
             .put("complete", false).put("nodes", JSONArray())
         if (result.getBoolean("locked")) return result
         val root = rootInActiveWindow ?: return result
