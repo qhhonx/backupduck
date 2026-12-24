@@ -1,6 +1,17 @@
 //! A bounded, receiver-scoped feed of accepted backup requests. Preparation
 //! remains a different record type, not a fake transfer with invented bytes.
 use super::*;
+
+// Both manifest fields and history keys are strings. Unary + strips the
+// columns' TEXT affinity without changing their values, matching the affinity
+// of json_extract so SQLite can seek all three parts of jobs_source_revision.
+const HISTORY_PUBLISHED_SQL: &str = "SELECT COUNT(*) FROM preparations.history_members h
+    JOIN jobs j ON j.id=(SELECT MAX(id) FROM jobs WHERE receiver_id=h.receiver
+      AND json_extract(manifest,'$.source_id') = +h.source
+      AND json_extract(manifest,'$.revision') = +h.revision)
+    JOIN processing_observations p ON p.job_id=j.id
+    WHERE h.receiver=?1 AND j.state='received' AND p.state='complete'";
+
 impl Sender {
     fn attach_preparations(&self, maintenance_db: &Path) -> Result<()> {
         let attached: bool = self
@@ -28,16 +39,7 @@ impl Sender {
     pub fn history_published(&self, maintenance_db: &Path, receiver: &str) -> Result<i64> {
         self.attach_preparations(maintenance_db)?;
         self.conn
-            .query_row(
-                "SELECT COUNT(*) FROM preparations.history_members h
-             JOIN jobs j ON j.id=(SELECT MAX(id) FROM jobs WHERE receiver_id=h.receiver
-               AND json_extract(manifest,'$.source_id')=h.source
-               AND json_extract(manifest,'$.revision')=h.revision)
-             JOIN processing_observations p ON p.job_id=j.id
-             WHERE h.receiver=?1 AND j.state='received' AND p.state='complete'",
-                [receiver],
-                |r| r.get(0),
-            )
+            .query_row(HISTORY_PUBLISHED_SQL, [receiver], |r| r.get(0))
             .map_err(db)
     }
 
@@ -150,5 +152,54 @@ impl Sender {
         }
         tx.commit().map_err(db)?;
         Ok(serde_json::json!({"items":items,"summary":summary}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[test]
+    fn history_publication_probes_exact_revision_and_latest_attempt() {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "backupduck-history-publication-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let sender = Sender::open(&root).unwrap();
+        let db = root.join("maintenance.sqlite3");
+        sender.attach_preparations(&db).unwrap();
+        sender.conn.execute_batch(
+            r#"CREATE TABLE preparations.history_members(
+                receiver TEXT NOT NULL, source TEXT NOT NULL, revision TEXT NOT NULL,
+                PRIMARY KEY(receiver,source));
+            INSERT INTO preparations.history_members VALUES
+                ('r','001','01'),('r','retry','1'),('r','missing','1'),('other','001','01');
+            INSERT INTO jobs(receiver_id,asset_id,manifest,sources,state) VALUES
+                ('r','a','{"source_id":"001","revision":"01"}','{}','received'),
+                ('r','b','{"source_id":"retry","revision":"1"}','{}','received'),
+                ('r','c','{"source_id":"retry","revision":"1"}','{}','queued'),
+                ('other','d','{"source_id":"missing","revision":"1"}','{}','received');
+            INSERT INTO processing_observations(job_id,state) VALUES
+                (1,'complete'),(2,'complete'),(4,'complete');
+            WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<2000)
+            INSERT INTO jobs(receiver_id,asset_id,manifest,sources,state)
+                SELECT 'r','extra'||i,json_object('source_id','001','revision','v'||i),'{}','queued' FROM n;"#
+        ).unwrap();
+        assert_eq!(sender.history_published(&db, "r").unwrap(), 1);
+        assert_eq!(sender.history_published(&db, "other").unwrap(), 0);
+        {
+            let mut stmt = sender.conn.prepare(HISTORY_PUBLISHED_SQL).unwrap();
+            assert_eq!(stmt.query_row(["r"], |r| r.get::<_, i64>(0)).unwrap(), 1);
+            let steps = stmt.get_status(rusqlite::StatementStatus::VmStep);
+            assert!(
+                steps < 2000,
+                "unrelated revisions scanned: {steps} VM steps"
+            );
+        }
+        drop(sender);
+        fs::remove_dir_all(root).unwrap();
     }
 }
