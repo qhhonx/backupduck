@@ -1853,24 +1853,15 @@ fn dispatch(command: Command) -> Result<Value> {
             let host = sender()?;
             let sender = host.sender.lock().map_err(lock)?;
             let _maintenance = host.maintenance.lock().map_err(lock)?;
-            Ok(sender.backup_tasks(
+            sender.backup_summary(
                 &host
                     .request_root
                     .parent()
                     .ok_or(Error::NotFound)?
                     .join("maintenance.sqlite3"),
-                JobQuery {
-                    after: 0,
-                    after_value: None,
-                    limit: 1,
-                    receiver: Some(&receiver_id),
-                    state: None,
-                    sort: "added",
-                    descending: true,
-                },
+                &receiver_id,
                 source_filter.as_deref(),
-            )?["summary"]
-                .clone())
+            )
         }
         Command::Jobs {
             source_filter,

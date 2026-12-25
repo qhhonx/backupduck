@@ -201,7 +201,23 @@ impl Maintenance {
         request: Option<&str>,
         repeating: bool,
     ) -> Result<Option<(String, i64, Option<i64>)>> {
-        self.conn.query_row("SELECT p.source,p.feed_cursor,p.added_at_ms FROM pending_sources p LEFT JOIN source_preparations r ON r.receiver=p.receiver AND r.request=p.source WHERE p.receiver=?1 AND COALESCE(r.source_ref,p.source)=?2 AND (r.revision IS NULL OR r.revision=?3) AND (?4 IS NULL OR p.source=?4) AND (?4 IS NOT NULL OR COALESCE(r.repeating,0)=?5) ORDER BY p.rowid LIMIT 1", params![receiver,source,revision,request,repeating],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional().map_err(database)
+        // Apple already supplies the exact request. A nullable OR prevents
+        // SQLite from using the second column of the pending primary key.
+        if let Some(request) = request {
+            return self
+                .conn
+                .query_row(
+                    "SELECT p.source,p.feed_cursor,p.added_at_ms FROM pending_sources p
+                 LEFT JOIN source_preparations r ON r.receiver=p.receiver AND r.request=p.source
+                 WHERE p.receiver=?1 AND p.source=?2 AND COALESCE(r.source_ref,p.source)=?3
+                    AND (r.revision IS NULL OR r.revision=?4)",
+                    params![receiver, request, source, revision],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()
+                .map_err(database);
+        }
+        self.conn.query_row("SELECT p.source,p.feed_cursor,p.added_at_ms FROM pending_sources p LEFT JOIN source_preparations r ON r.receiver=p.receiver AND r.request=p.source WHERE p.receiver=?1 AND COALESCE(r.source_ref,p.source)=?2 AND (r.revision IS NULL OR r.revision=?3) AND COALESCE(r.repeating,0)=?4 ORDER BY p.rowid LIMIT 1", params![receiver,source,revision,repeating],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional().map_err(database)
     }
     pub fn revision(&self) -> i64 {
         self.conn.total_changes() as i64

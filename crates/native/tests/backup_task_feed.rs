@@ -109,6 +109,23 @@ fn preparations_are_exhaustive_paged_and_handoff_keeps_identity_without_changing
         overlap["summary"]["total"], 3,
         "enqueue committed, preparation ack not yet committed"
     );
+    // Counting through the overview must agree with actual feed membership,
+    // including an unacknowledged handoff, a retry and a permanent failure.
+    for source in [None, Some("library"), Some("folder")] {
+        let summary =
+            call(json!({"op":"backup_summary","receiver_id":"target","source_filter":source}));
+        for category in ["all", "active", "attention", "saved"] {
+            let items = call(
+                json!({"op":"backup_tasks","receiver_id":"target","source_filter":source,"state":category}),
+            );
+            let key = if category == "all" { "total" } else { category };
+            assert_eq!(summary[key], items["items"].as_array().unwrap().len());
+        }
+        if source != Some("folder") {
+            assert_eq!(summary["preparation_waiting"], 1);
+            assert_eq!(summary["preparation_failed"], 1);
+        }
+    }
     assert_eq!(overlap["items"][0]["id"], first["id"]);
     assert_eq!(overlap["items"][0]["cursor"], first["cursor"]);
     assert!(overlap["items"][0]["job"].is_object());

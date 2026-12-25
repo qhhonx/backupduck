@@ -362,6 +362,11 @@ impl Maintenance {
         }
         conn.execute("CREATE INDEX IF NOT EXISTS history_capture_order ON history_members(receiver,created_at_ms,source)", []).map_err(database)?;
         conn.execute("CREATE INDEX IF NOT EXISTS pending_capture_order ON pending_sources(receiver,created_at_ms DESC,source)", []).map_err(database)?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS pending_summary ON pending_sources(receiver,error_code)",
+            [],
+        )
+        .map_err(database)?;
         let has_context: bool = conn
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM pragma_table_info('events') WHERE name='context')",

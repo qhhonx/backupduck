@@ -43,6 +43,64 @@ impl Sender {
             .map_err(db)
     }
 
+    /// The overview only needs counts. Do not build, sort or hydrate a task
+    /// page while the caller holds the transfer and preparation locks.
+    pub fn backup_summary(
+        &self,
+        maintenance_db: &Path,
+        receiver: &str,
+        source: Option<&str>,
+    ) -> Result<serde_json::Value> {
+        self.attach_preparations(maintenance_db)?;
+        let tx = self.conn.unchecked_transaction().map_err(db)?;
+        let result = self.task_counts(receiver, source)?;
+        tx.commit().map_err(db)?;
+        Ok(result)
+    }
+
+    fn task_counts(&self, receiver: &str, source: Option<&str>) -> Result<serde_json::Value> {
+        let mut summary = self.summary_source(receiver, source)?;
+        let (pending, failed) = if matches!(source, None | Some("library")) {
+            // Count the narrow preparation index, then subtract only handoffs
+            // that are still pending acknowledgement. The link key is unique
+            // per receiver/request, even when several requests share one job.
+            let counts = |from: &str| -> Result<(i64, i64)> {
+                self.conn
+                    .query_row(
+                        &format!(
+                            "SELECT COUNT(*), COUNT(CASE WHEN p.error_code NOT IN
+                        ('local_cache_budget','local_free_space','network') THEN 1 END) {from}"
+                        ),
+                        [receiver],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .map_err(db)
+            };
+            let all = counts("FROM preparations.pending_sources p WHERE p.receiver=?1")?;
+            let linked = counts(
+                "FROM job_preparations l
+                JOIN jobs j ON j.id=l.job_id AND j.receiver_id=l.receiver
+                JOIN preparations.pending_sources p ON p.receiver=l.receiver AND p.source=l.request
+                WHERE l.receiver=?1",
+            )?;
+            (all.0 - linked.0, all.1 - linked.1)
+        } else {
+            (0, 0)
+        };
+        let total = summary["total"].as_i64().unwrap() + pending;
+        let saved = summary["published"].as_i64().unwrap();
+        let attention = summary["failed"].as_i64().unwrap()
+            + summary["publication_failed"].as_i64().unwrap()
+            + failed;
+        summary["total"] = total.into();
+        summary["saved"] = saved.into();
+        summary["attention"] = attention.into();
+        summary["active"] = (total - saved - attention).into();
+        summary["preparation_waiting"] = (pending - failed).into();
+        summary["preparation_failed"] = failed.into();
+        Ok(summary)
+    }
+
     pub fn backup_tasks(
         &self,
         maintenance_db: &Path,
@@ -89,41 +147,7 @@ impl Sender {
             SELECT 1 FROM job_preparations l JOIN jobs j ON j.id=l.job_id WHERE l.receiver=p.receiver AND l.request=p.source AND j.receiver_id=p.receiver)
         )"#;
         let tx = self.conn.unchecked_transaction().map_err(db)?;
-        let mut summary = self.summary_source(receiver, source_filter)?;
-        for key in [
-            "total",
-            "active",
-            "attention",
-            "saved",
-            "preparation_waiting",
-            "preparation_failed",
-        ] {
-            summary[key] = 0.into();
-        }
-        {
-            let mut stmt=tx.prepare(&format!("{common} SELECT category,job_id IS NULL,COUNT(*) FROM task_rows GROUP BY category,job_id IS NULL")).map_err(db)?;
-            let rows = stmt
-                .query_map(params![receiver, source_filter], |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, bool>(1)?,
-                        r.get::<_, i64>(2)?,
-                    ))
-                })
-                .map_err(db)?;
-            for row in rows {
-                let (category, preparation, count) = row.map_err(db)?;
-                summary["total"] = (summary["total"].as_i64().unwrap() + count).into();
-                summary[&category] = (summary[&category].as_i64().unwrap() + count).into();
-                if preparation {
-                    summary[if category == "attention" {
-                        "preparation_failed"
-                    } else {
-                        "preparation_waiting"
-                    }] = count.into();
-                }
-            }
-        }
+        let summary = self.task_counts(receiver, source_filter)?;
         let unknown = if query.descending { i64::MIN } else { i64::MAX };
         let value = format!("CASE WHEN {sort}>0 THEN {sort} ELSE {unknown} END");
         let direction = if query.descending { "DESC" } else { "ASC" };
