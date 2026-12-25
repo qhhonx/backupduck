@@ -85,6 +85,89 @@ fn access_hold_preserves_pending_preparation_and_user_intent_across_restart() {
 }
 
 #[test]
+fn low_space_sends_only_a_manifest_and_preserves_preparations() {
+    let root = Temp::new();
+    let host = SenderHost::open(&root.0).unwrap();
+    let file = root.0.join("photo.jpg");
+    fs::write(&file, vec![42; 1 << 20]).unwrap();
+    let (mut asset, sources) = manifest(
+        "first".into(),
+        "1".into(),
+        AssetKind::Photo,
+        BTreeMap::new(),
+        vec![ExportedResource {
+            role: ResourceRole::Photo,
+            filename: "photo.jpg".into(),
+            media_type: "image/jpeg".into(),
+            path: file.clone(),
+        }],
+    )
+    .unwrap();
+    host.set_bundle_upload("pixel", true).unwrap();
+    for i in 0..5 {
+        asset.source_id = format!("asset-{i}");
+        host.enqueue("pixel", asset.clone(), sources.clone())
+            .unwrap();
+    }
+    host.maintenance
+        .lock()
+        .unwrap()
+        .register_preparation(&maintenance::PreparationRegistration {
+            receiver_id: "pixel".into(),
+            request_id: "later".into(),
+            source: "later".into(),
+            revision: Some("1".into()),
+            repeat: false,
+            captured_at_ms: Some(1),
+            error: None,
+        })
+        .unwrap();
+    {
+        let mut s = host.sender.lock().unwrap();
+        let rejected = s.claim_native("pixel", 0).unwrap().unwrap();
+        s.fail(&rejected.attempt(), Failure::LowSpace, now() - 61)
+            .unwrap();
+    }
+    // Even an unavailable original must not be opened to test admission.
+    fs::remove_file(file).unwrap();
+    let request = host.prepare_native("pixel").unwrap().unwrap();
+    assert_eq!(request.transfer_mode, "space_probe");
+    assert_eq!(request.path, "/v2/assets");
+    let bytes = fs::read(&request.body_file).unwrap();
+    assert!(bytes.len() < 1024);
+    serde_json::from_slice::<Asset>(&bytes).unwrap();
+    assert!(host.prepare_native("pixel").unwrap().is_none());
+    host.bind_native(&request.attempt, "probe").unwrap();
+    let job = host
+        .finish_native(
+            &request.attempt,
+            "probe",
+            507,
+            r#"{"code":"low_space"}"#,
+            None,
+            false,
+        )
+        .unwrap();
+    assert_eq!(job.error_code.as_deref(), Some("low_space"));
+    assert!(host.prepare_native("pixel").unwrap().is_none());
+    let pending = host.pending_sources("pixel").unwrap();
+    assert_eq!(pending["count"], 1);
+    assert_eq!(pending["preparations"], json!([]));
+    assert_eq!(
+        host.source_preparations(Some("pixel"), true, 5).unwrap(),
+        json!([])
+    );
+    assert_eq!(
+        host.source_preparations(Some("pixel"), false, 5)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn native_access_hold_preserves_late_receipt_and_blocks_subsequent_requests() {
     let root = Temp::new();
     let host = SenderHost::open(&root.0).unwrap();

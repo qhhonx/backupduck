@@ -262,6 +262,7 @@ impl PublicationError {
 #[serde(rename_all = "snake_case")]
 pub enum TransferMode {
     Bundle,
+    SpaceProbe,
     ResumeChunks,
     CacheLimitedChunks,
     LegacyChunks,

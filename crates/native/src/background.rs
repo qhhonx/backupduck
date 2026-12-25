@@ -39,7 +39,8 @@ impl SenderHost {
             // Continue any already-started legacy sequence. If staging another
             // original would exceed the cache budget, use the bounded chunk path.
             let bundle_enabled = sender.bundle_upload(receiver)?;
-            if checkpoint.is_none() && bundle_enabled {
+            let probe = sender.is_space_probe(&attempt)?;
+            if checkpoint.is_none() && bundle_enabled && !probe {
                 let bytes = bundle_size(&job.asset)?;
                 let allowance = self.storage_status()?["export_allowance"]
                     .as_u64()
@@ -71,6 +72,8 @@ impl SenderHost {
             }
             let transfer_mode = if checkpoint.is_some() {
                 "resume_chunks"
+            } else if probe {
+                "space_probe"
             } else if bundle_enabled {
                 "cache_limited_chunks"
             } else {

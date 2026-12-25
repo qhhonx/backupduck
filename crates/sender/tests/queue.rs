@@ -238,6 +238,98 @@ fn restart_resumes_and_keeps_pause_progress_and_dedupe() {
     assert!(s.claim("receiver-1", 999).unwrap().is_none());
 }
 #[test]
+fn low_space_drains_reservations_and_probes_only_one_job_across_restart() {
+    let t = Temp::new();
+    let mut s = Sender::open(&t.0).unwrap();
+    let original = add(&mut s);
+    s.set_bundle_upload("receiver-1", true).unwrap();
+    for i in 0..8 {
+        let mut a = asset();
+        a.source_id = format!("photo-{i}");
+        s.enqueue("receiver-1", a, original.sources.clone())
+            .unwrap();
+    }
+    s.enqueue("other", asset(), original.sources.clone())
+        .unwrap();
+    let reserved = s.claim_native("receiver-1", 0).unwrap().unwrap();
+    s.bind_native_task(&reserved.attempt(), "manifest").unwrap();
+    let rejected = s.claim_native("receiver-1", 0).unwrap().unwrap();
+    s.fail(&rejected.attempt(), Failure::LowSpace, 1).unwrap();
+    assert!(s.claim_native("receiver-1", 2).unwrap().is_none());
+    assert!(s.claim_native("other", 2).unwrap().is_some());
+    assert!(!s.defer_preparation("other").unwrap());
+    s.complete_native(&reserved.attempt(), "manifest", &status(&reserved, false))
+        .unwrap();
+    let chunk = s.claim_native("receiver-1", 3).unwrap().unwrap();
+    assert_eq!(chunk.id, reserved.id);
+    assert!(!s.is_space_probe(&chunk.attempt()).unwrap());
+    s.bind_native_task(&chunk.attempt(), "chunk").unwrap();
+    s.complete_native(&chunk.attempt(), "chunk", &status(&chunk, true))
+        .unwrap();
+    drop(s);
+
+    let mut s = Sender::open(&t.0).unwrap();
+    assert!(s.defer_preparation("receiver-1").unwrap());
+    assert!(s.claim_native("receiver-1", 60).unwrap().is_none());
+    s.set_paused(true).unwrap();
+    assert!(s.claim_native("receiver-1", 61).unwrap().is_none());
+    s.set_paused(false).unwrap();
+    let probe = s.claim_native("receiver-1", 61).unwrap().unwrap();
+    assert!(s.is_space_probe(&probe.attempt()).unwrap());
+    assert!(s.claim_native("receiver-1", 122).unwrap().is_none());
+    s.fail(&probe.attempt(), Failure::LowSpace, 122).unwrap();
+    assert!(s.claim_native("receiver-1", 181).unwrap().is_none());
+    let next = s.claim_native("receiver-1", 182).unwrap().unwrap();
+    assert!(s
+        .acknowledge(&probe.attempt(), &status(&probe, true))
+        .is_err());
+    assert!(s.defer_preparation("receiver-1").unwrap());
+    s.bind_native_task(&next.attempt(), "probe").unwrap();
+    s.complete_native(&next.attempt(), "probe", &status(&next, false))
+        .unwrap();
+    assert!(!s.defer_preparation("receiver-1").unwrap());
+    for _ in 0..4 {
+        let job = s.claim_native("receiver-1", 183).unwrap().unwrap();
+        assert!(!s.is_space_probe(&job.attempt()).unwrap());
+    }
+}
+
+#[test]
+fn full_receiver_bounds_probes_and_an_old_receipt_does_not_reopen_uploads() {
+    let t = Temp::new();
+    let mut s = Sender::open(&t.0).unwrap();
+    let original = add(&mut s);
+    s.set_bundle_upload("receiver-1", true).unwrap();
+    for i in 0..252 {
+        let mut a = asset();
+        a.source_id = format!("photo-{i}");
+        s.enqueue("receiver-1", a, original.sources.clone())
+            .unwrap();
+    }
+    let first = s.claim_native("receiver-1", 0).unwrap().unwrap();
+    s.fail(&first.attempt(), Failure::LowSpace, 0).unwrap();
+    let mut probes = 0;
+    for tick in 1..=900 {
+        if let Some(probe) = s.claim_native("receiver-1", tick).unwrap() {
+            assert!(s.is_space_probe(&probe.attempt()).unwrap());
+            assert_eq!(tick % 60, 0);
+            probes += 1;
+            s.fail(&probe.attempt(), Failure::LowSpace, tick).unwrap();
+        }
+    }
+    assert_eq!(probes, 15);
+    assert_eq!(s.summary("receiver-1").unwrap()["total"], 253);
+    let replay = s.claim_native("receiver-1", 960).unwrap().unwrap();
+    s.acknowledge(&replay.attempt(), &status(&replay, true))
+        .unwrap();
+    let fresh = s.claim_native("receiver-1", 961).unwrap().unwrap();
+    assert!(s.is_space_probe(&fresh.attempt()).unwrap());
+    s.acknowledge(&fresh.attempt(), &status(&fresh, false))
+        .unwrap();
+    assert!(!s.defer_preparation("receiver-1").unwrap());
+}
+
+#[test]
 fn transient_failure_is_automatic_permanent_failure_requires_action() {
     let t = Temp::new();
     let mut s = Sender::open(&t.0).unwrap();

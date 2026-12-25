@@ -20,6 +20,13 @@ and reconcile platform tasks after restart. A Rust network future is not expecte
 to survive iOS suspension. Foreground-capable hosts can use `run_sender_batch`;
 claim eligibility and compatibility fallback remain shared policy.
 
+An authenticated `low_space` response closes admission for that receiver across
+restarts. Outstanding requests can finish, including reserved chunk transfers.
+While transfer candidates remain, automatic preparation for that receiver waits.
+The next eligible admission check sends a single manifest after a minute. Only
+the matching attempt's accepted registration reopens the transfer window.
+Replayed receipts, other receivers and explicit user pauses remain independent.
+
 ## Durable preparation
 
 `register_preparations` stores request identity, receiver, revision, capture time

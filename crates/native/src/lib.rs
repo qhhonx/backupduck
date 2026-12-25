@@ -411,7 +411,13 @@ impl SenderHost {
         limit: u32,
     ) -> Result<serde_json::Value> {
         let sender = self.sender.lock().map_err(lock)?;
-        if ready && sender.execution_blocked(now())? {
+        if ready
+            && (sender.execution_blocked(now())?
+                || receiver
+                    .map(|r| sender.defer_preparation(r))
+                    .transpose()?
+                    .unwrap_or(false))
+        {
             return Ok(json!([]));
         }
         self.maintenance
@@ -422,7 +428,7 @@ impl SenderHost {
     pub fn pending_sources(&self, receiver: &str) -> Result<serde_json::Value> {
         let sender = self.sender.lock().map_err(lock)?;
         let mut pending = self.maintenance.lock().map_err(lock)?.pending(receiver)?;
-        if sender.execution_blocked(now())? {
+        if sender.execution_blocked(now())? || sender.defer_preparation(receiver)? {
             for key in ["sources", "unordered", "preparations"] {
                 pending[key] = json!([]);
             }

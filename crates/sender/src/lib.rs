@@ -19,6 +19,7 @@ pub use sorting::JobQuery;
 
 /// Shared supported concurrency range, independent of the native executor.
 pub const MAX_CONCURRENT_UPLOADS: u32 = 4;
+const SPACE_PROBE_SECONDS: i64 = 60;
 
 fn db(e: rusqlite::Error) -> Error {
     Error::Storage(e.to_string())
@@ -145,6 +146,7 @@ impl Sender {
             CREATE TABLE IF NOT EXISTS received_revisions(job_id INTEGER PRIMARY KEY,receipt_job_id INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS received_sources_by_identity ON jobs(receiver_id,json_extract(manifest,'$.source_id')) WHERE state='received';
             CREATE TABLE IF NOT EXISTS receiver_features(receiver_id TEXT PRIMARY KEY,bundle_upload INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS receiver_space(receiver_id TEXT PRIMARY KEY,next_probe INTEGER NOT NULL,probe_job INTEGER,probe_generation INTEGER);
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value INTEGER NOT NULL);
             INSERT OR IGNORE INTO settings VALUES('paused',0);
             INSERT OR IGNORE INTO settings VALUES('access_allowed',1);
@@ -640,6 +642,35 @@ impl Sender {
             .map_err(db)?;
         Ok(())
     }
+    fn space_probe_due(&self, receiver: &str) -> Result<Option<i64>> {
+        self.conn
+            .query_row(
+                "SELECT next_probe FROM receiver_space WHERE receiver_id=?1",
+                [receiver],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db)
+    }
+    /// Leave existing preparation intents in place. If all probe candidates
+    /// were removed or paused, allow preparation to supply a new candidate.
+    pub fn defer_preparation(&self, receiver: &str) -> Result<bool> {
+        if self.space_probe_due(receiver)?.is_none() {
+            return Ok(false);
+        }
+        self.conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM jobs WHERE receiver_id=?1
+            AND state IN ('running','queued','waiting'))",
+                [receiver],
+                |r| r.get(0),
+            )
+            .map_err(db)
+    }
+    pub fn is_space_probe(&self, attempt: &Attempt) -> Result<bool> {
+        self.conn.query_row("SELECT EXISTS(SELECT 1 FROM receiver_space WHERE probe_job=?1 AND probe_generation=?2)",
+            params![attempt.job_id,attempt.generation], |r| r.get(0)).map_err(db)
+    }
     pub fn claim(&mut self, receiver: &str, now: i64) -> Result<Option<Job>> {
         if now < 0 {
             return Err(Error::Invalid("time".into()));
@@ -647,10 +678,48 @@ impl Sender {
         if self.execution_blocked(now)? {
             return Ok(None);
         }
+        let due = self.space_probe_due(receiver)?;
         let tx = self.conn.transaction().map_err(db)?;
-        let id: Option<i64> = tx.query_row("SELECT id FROM jobs WHERE receiver_id=?1 AND (state='queued' OR (state='waiting' AND next_attempt_at<=?2)) ORDER BY CAST(json_extract(manifest,'$.metadata.created_at_ms') AS INTEGER) DESC,json_extract(manifest,'$.source_id'),id LIMIT 1",params![receiver,now],|r|r.get(0)).optional().map_err(db)?;
+        // Drain outstanding attempts and finish already reserved chunks before
+        // probing. An older callback cannot unlock a newer low-space hold.
+        let mut id: Option<i64> = None;
+        if let Some(deadline) = due {
+            let busy: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM jobs WHERE receiver_id=?1 AND state='running')",
+                    [receiver],
+                    |r| r.get(0),
+                )
+                .map_err(db)?;
+            if busy {
+                return Ok(None);
+            }
+            id = tx
+                .query_row(
+                    "SELECT id FROM jobs WHERE receiver_id=?1 AND state='queued'
+                AND id IN (SELECT job_id FROM native_checkpoints) ORDER BY id LIMIT 1",
+                    [receiver],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(db)?;
+            // A deadline further away than a full interval means the wall clock moved back.
+            if id.is_none() && deadline > now && deadline <= now.saturating_add(SPACE_PROBE_SECONDS)
+            {
+                return Ok(None);
+            }
+        }
+        let probe = due.is_some() && id.is_none();
+        if id.is_none() {
+            id = tx.query_row("SELECT id FROM jobs WHERE receiver_id=?1 AND (state='queued' OR (state='waiting' AND next_attempt_at<=?2)) ORDER BY CAST(json_extract(manifest,'$.metadata.created_at_ms') AS INTEGER) DESC,json_extract(manifest,'$.source_id'),id LIMIT 1",params![receiver,now],|r|r.get(0)).optional().map_err(db)?;
+        }
         if let Some(id) = id {
             tx.execute("UPDATE jobs SET state='running',generation=generation+1,attempts=attempts+1,error_code=NULL,native_task_id=NULL WHERE id=?1",[id]).map_err(db)?;
+            if probe {
+                tx.execute("UPDATE receiver_space SET next_probe=?1,probe_job=?2,
+                    probe_generation=(SELECT generation FROM jobs WHERE id=?2) WHERE receiver_id=?3",
+                    params![now.saturating_add(SPACE_PROBE_SECONDS),id,receiver]).map_err(db)?;
+            }
         }
         tx.commit().map_err(db)?;
         id.map(|id| self.job(id)).transpose()
@@ -791,6 +860,7 @@ impl Sender {
             .filter(|n| *n <= i64::MAX as u64)
             .ok_or(Error::Capacity)?;
         let tx = self.conn.transaction().map_err(db)?;
+        Self::admitted(&tx, a, status)?;
         tx.execute(
             "INSERT OR REPLACE INTO native_checkpoints VALUES(?1,?2)",
             params![a.job_id, serde_json::to_string(status)?],
@@ -812,6 +882,24 @@ impl Sender {
         Ok(())
     }
     /// Only receiver acknowledgements advance confirmed progress or mark receipt.
+    fn admitted(conn: &Connection, a: &Attempt, status: &AssetStatus) -> Result<()> {
+        // Replaying a lost receipt bypasses admission at the receiver. Keep
+        // probing for the next new asset without delaying duplicate receipts.
+        if status.receipt == ReceiptState::Received {
+            conn.execute(
+                "UPDATE receiver_space SET next_probe=0 WHERE probe_job=?1 AND probe_generation=?2",
+                params![a.job_id, a.generation],
+            )
+            .map_err(db)?;
+            return Ok(());
+        }
+        conn.execute(
+            "DELETE FROM receiver_space WHERE probe_job=?1 AND probe_generation=?2",
+            params![a.job_id, a.generation],
+        )
+        .map_err(db)?;
+        Ok(())
+    }
     pub fn acknowledge(&mut self, a: &Attempt, status: &AssetStatus) -> Result<()> {
         let job = self.current(a)?;
         next_action(&job.asset, status, MAX_CHUNK_BYTES)?;
@@ -823,6 +911,7 @@ impl Sender {
         if bytes > i64::MAX as u64 {
             return Err(Error::Capacity);
         }
+        Self::admitted(&self.conn, a, status)?;
         self.conn.execute("UPDATE jobs SET confirmed_bytes=?1,state=?2,native_task_id=CASE WHEN ?2='received' THEN NULL ELSE native_task_id END WHERE id=?3",params![bytes as i64,if status.receipt==ReceiptState::Received {"received"} else {"running"},a.job_id]).map_err(db)?;
         if status.receipt == ReceiptState::Received {
             self.conn.execute("INSERT OR REPLACE INTO processing_observations(job_id,state,error,checked_at) VALUES(?1,?2,?3,0)",
@@ -934,7 +1023,6 @@ impl Sender {
     }
     pub fn fail(&mut self, a: &Attempt, failure: Failure, now: i64) -> Result<()> {
         let job = self.current(a)?;
-        self.clear_checkpoint(a.job_id)?;
         // Stable per-job jitter, capped exponential backoff; no sleeping in core.
         let base = if matches!(failure, Failure::Capacity | Failure::LowSpace) {
             60i64
@@ -945,8 +1033,18 @@ impl Sender {
             + job.id.rem_euclid(7);
         let due = now.max(0).saturating_add(delay);
         let code = serde_json::to_value(&failure)?.as_str().unwrap().to_owned();
-        self.conn.execute("UPDATE jobs SET state=?1,next_attempt_at=?2,error_code=?3,native_task_id=NULL WHERE id=?4",params![if failure.automatic(){"waiting"}else{"failed"},due,code,a.job_id]).map_err(db)?;
-        Ok(())
+        let tx = self.conn.transaction().map_err(db)?;
+        tx.execute("DELETE FROM native_checkpoints WHERE job_id=?1", [a.job_id])
+            .map_err(db)?;
+        if failure == Failure::LowSpace {
+            tx.execute(
+                "INSERT OR REPLACE INTO receiver_space(receiver_id,next_probe) VALUES(?1,?2)",
+                params![job.receiver_id, now.saturating_add(SPACE_PROBE_SECONDS)],
+            )
+            .map_err(db)?;
+        }
+        tx.execute("UPDATE jobs SET state=?1,next_attempt_at=?2,error_code=?3,native_task_id=NULL WHERE id=?4",params![if failure.automatic(){"waiting"}else{"failed"},due,code,a.job_id]).map_err(db)?;
+        tx.commit().map_err(db)
     }
     /// Pause/cancel completion is not a failure and never resets received assets.
     pub fn interrupted(&mut self, a: &Attempt) -> Result<()> {
@@ -969,6 +1067,14 @@ impl Sender {
             job.state,
             JobState::Waiting | JobState::Failed | JobState::Paused
         ) {
+            // Explicit retry of the last probe may check again immediately,
+            // but cannot bypass admission or reopen the upload window.
+            self.conn
+                .execute(
+                    "UPDATE receiver_space SET next_probe=0 WHERE probe_job=?1",
+                    [id],
+                )
+                .map_err(db)?;
             self.conn.execute("UPDATE jobs SET state='queued',next_attempt_at=0,error_code=NULL,generation=generation+1 WHERE id=?1",[id]).map_err(db)?;
         }
         Ok(())
