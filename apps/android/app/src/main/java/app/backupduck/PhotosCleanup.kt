@@ -5,6 +5,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+/** Schedule only the next automatic visit. This never decides which files are safe to remove. */
+internal object CleanupCadence {
+    const val BASE = 15 * 60_000L
+    private const val TARGET = 2L shl 30
+
+    fun next(previous: Long, gain: Long?): Long {
+        val interval = previous.coerceIn(BASE, 4 * BASE)
+        return when {
+            gain == null -> BASE
+            gain < TARGET -> (interval * 2).coerceAtMost(4 * BASE)
+            gain >= 2 * TARGET -> (interval / 2).coerceAtLeast(BASE)
+            else -> interval
+        }
+    }
+}
+
 /** Receiver-local consent and crash fence. Never stores account text or page dumps. */
 internal class PhotosCleanup(private val context: Context) : CleanupAccessStore {
     private val prefs = context.getSharedPreferences("photos_cleanup", Context.MODE_PRIVATE)
@@ -62,6 +78,19 @@ internal class PhotosCleanup(private val context: Context) : CleanupAccessStore 
     fun report(reason: String) { check(prefs.edit().putString("reason", reason).commit()) }
     fun reviewed() { save(JSONObject(), "reviewed"); cooldown(15 * 60_000) }
     fun cooldown(delay: Long) { prefs.edit().putLong("next", System.currentTimeMillis() + delay).apply() }
+    fun finishCooldown(reason: String, automatic: Boolean, freeBefore: Long?) {
+        if (!automatic || reason !in setOf("completed", "nothing_to_free")) {
+            cooldown(CleanupCadence.BASE)
+            return
+        }
+        // A local free-space delta can guide scheduling when the completion title
+        // is unavailable. Never report it as a cleanup result or a cloud receipt.
+        val gain = if (reason == "nothing_to_free") 0L else lastFreedBytes ?: freeBefore?.let {
+            runCatching { DeviceStorage.read(context).freeBytes - it }.getOrNull()
+        }
+        val delay = CleanupCadence.next(prefs.getLong("interval", CleanupCadence.BASE), gain)
+        prefs.edit().putLong("interval", delay).putLong("next", System.currentTimeMillis() + delay).apply()
+    }
     fun trigger(reserve: Long): Long = reserve + (1L shl 30)
     suspend fun tick(free: Long, reserve: Long) {
         if (enabled && account.isNotEmpty() && !PhotosProbeService.state.value.running &&

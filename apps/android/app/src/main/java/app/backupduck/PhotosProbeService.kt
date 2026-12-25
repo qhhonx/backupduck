@@ -82,6 +82,8 @@ class PhotosProbeService : AccessibilityService() {
                             NativeBridge.request(JSONObject().put("op", "receiver_transfer_hold").put("held", true))
                         }
                     }
+                    val automatic = !bind && returnRoute == null && !cleanup.pending
+                    val freeBefore = if (automatic) runCatching { DeviceStorage.read(this@PhotosProbeService).freeBytes }.getOrNull() else null
                     if (!prepareScreen()) return@withLock
                     // The visible UI belongs to Google Photos, so our Activity's
                     // KEEP_SCREEN_ON cannot cover it. Bound this legacy screen lease
@@ -156,7 +158,7 @@ class PhotosProbeService : AccessibilityService() {
                         updateOperation(reason, action !in setOf("stop", "finish"))
                         when (action) {
                             "stop" -> return@withLock
-                            "finish" -> { cleanup.cooldown(15 * 60_000); return@withLock }
+                            "finish" -> { cleanup.finishCooldown(reason, automatic, freeBefore); return@withLock }
                             "back" -> if (!performGlobalAction(GLOBAL_ACTION_BACK)) error("unrecognized")
                             "account" -> if (!click("selected_account_disc")) error("unrecognized")
                             "entry" -> if (!click("og_bento_card_title", setOf("Free up space on this device", "释放此设备的空间"))) error("unrecognized")
