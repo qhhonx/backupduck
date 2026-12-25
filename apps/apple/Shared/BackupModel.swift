@@ -278,6 +278,10 @@ enum OriginalPreparationFailure {
   private var opening: Task<Void, Never>?
   @Published var pairing: Pairing? {
     didSet {
+      if oldValue?.receiverID != pairing?.receiverID {
+        recentReceipts = []
+        queueRevision = -1
+      }
       updateHubBatch()
       receiverReadings = nil
       if pairing == nil { networkingStarted = false }
@@ -294,6 +298,23 @@ enum OriginalPreparationFailure {
   var exchangingDevice = false
   var lastDeviceExchange = Date.distantPast
   @Published var jobs: [BackupJob] = [] { didSet { updateHubBatch() } }
+  @Published private(set) var recentReceipts: [BackupJob] = []
+
+  // The general job page starts at the oldest ID. Once it fills, ask the
+  // core to filter and order receipts before applying its page limit.
+  static func overviewReceipts(_ jobs: [BackupJob], hasMore: Bool, receiver: String,
+    load: ([String: Any]) async throws -> Data) async throws -> [BackupJob] {
+    let candidates: [BackupJob]
+    if hasMore {
+      let data = try await load(["op": "jobs", "receiver_id": receiver, "state": "received",
+        "sort": "activity", "descending": true])
+      candidates = try JSONDecoder().decode([BackupJob].self, from: data)
+    } else {
+      candidates = jobs
+    }
+    return candidates.filter { $0.state == "received" && ($0.receiverID == nil || $0.receiverID == receiver) }
+      .sorted { ($0.stateChangedAt ?? 0, $0.id) > ($1.stateChangedAt ?? 0, $1.id) }
+  }
   @Published var message: String?
   @Published var paused = true { didSet { updateHubBatch() } }
   @Published private(set) var subscriptionAccessAllowed = true
@@ -715,10 +736,13 @@ enum OriginalPreparationFailure {
       } while all.count < jobsLimit
       hasMoreJobs = all.count >= jobsLimit
       if jobs != all { jobs = all }
-      if let pairing {
-        let data = try await Bridge.call([
-          "op": "backup_summary", "receiver_id": pairing.receiverID,
-        ])
+      if let receiver = pairing?.receiverID {
+        let receipts = try await Self.overviewReceipts(all, hasMore: hasMoreJobs,
+          receiver: receiver, load: Bridge.call)
+        guard pairing?.receiverID == receiver else { return }
+        if recentReceipts != receipts { recentReceipts = receipts }
+        let data = try await Bridge.call(["op": "backup_summary", "receiver_id": receiver])
+        guard pairing?.receiverID == receiver else { return }
         summary = try JSONDecoder().decode(SenderSummary.self, from: data)
       }
       queueRevision = revision

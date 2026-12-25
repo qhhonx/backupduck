@@ -243,8 +243,7 @@ struct IOSHub: View {
   /// Photos the Pixel has received, newest change first.
   private var recentPhotos: [HistoryPhoto] {
     var seen = Set<String>()
-    return model.jobs.filter { $0.state == "received" }
-      .sorted { ($0.stateChangedAt ?? 0) > ($1.stateChangedAt ?? 0) }
+    return model.recentReceipts
       .filter { seen.insert($0.asset.source_id).inserted }.prefix(8).map(HistoryPhoto.init(job:))
   }
   private var recentSources: [String] { recentPhotos.map(\.source) }

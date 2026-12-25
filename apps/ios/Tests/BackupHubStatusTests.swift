@@ -240,6 +240,36 @@ final class BackupHubStatusTests: XCTestCase {
     XCTAssertTrue(model.photoLibraryInScope)
   }
 
+  @MainActor func testOverviewReceiptsUseActivityBeyondFirstPage() async throws {
+    let oldest = (1...200).map { id in
+      BackupJob(id: Int64(id), asset: .init(kind: "photo", source_id: String(id), revision: "1", resources: []),
+        state: "received", confirmedBytes: 1, errorCode: nil, stateChangedAt: Int64(id), receiverID: "r")
+    }
+    let short = try await BackupModel.overviewReceipts(Array(oldest.prefix(3)), hasMore: false, receiver: "r") { _ in
+      XCTFail("A complete snapshot needs no second query")
+      return Data()
+    }
+    XCTAssertEqual(short.map(\.id), [3, 2, 1])
+    let page = try await BackupModel.overviewReceipts(oldest, hasMore: true, receiver: "r") { command in
+      XCTAssertEqual(command["op"] as? String, "jobs")
+      XCTAssertEqual(command["receiver_id"] as? String, "r")
+      XCTAssertEqual(command["state"] as? String, "received")
+      XCTAssertEqual(command["sort"] as? String, "activity")
+      XCTAssertEqual(command["descending"] as? Bool, true)
+      var rows: [[String: Any]] = []
+      for id in [201, 202, 1, 203, 204] {
+        let asset: [String: Any] = ["kind": "photo", "source_id": String(id), "revision": "1", "resources": [String]()]
+        var row: [String: Any] = ["id": id, "confirmed_bytes": 1, "asset": asset]
+        row["receiver_id"] = id == 203 ? "other" : "r"
+        row["state"] = id == 204 ? "running" : "received"
+        row["state_changed_at_ms"] = id == 1 ? 500 : 400
+        rows.append(row)
+      }
+      return try JSONSerialization.data(withJSONObject: rows)
+    }
+    XCTAssertEqual(page.map(\.id), [1, 202, 201])
+  }
+
   func testNewOnlyCaughtUpTitle() {
     XCTAssertEqual(BackupHubStatus.caughtUpTitle(saving: 0, earlierPhotosStarted: false), "hub_caught_up_new")
     XCTAssertEqual(BackupHubStatus.caughtUpTitle(saving: 0, earlierPhotosStarted: true), "hub_caught_up")

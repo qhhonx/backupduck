@@ -225,8 +225,7 @@ struct MacHub: View {
   /// Photos the Pixel has received, newest change first.
   private var recentPhotos: [HistoryPhoto] {
     var seen = Set<String>()
-    return model.jobs.filter { $0.state == "received" && ($0.receiverID == nil || $0.receiverID == model.pairing?.receiverID) }
-      .sorted { ($0.stateChangedAt ?? 0) > ($1.stateChangedAt ?? 0) }
+    return model.recentReceipts
       .filter { job in
         if job.asset.metadata?["source_type"] == "folder" {
           return folders.sources.contains { $0.id == job.asset.metadata?["source_ref"] }
