@@ -1,0 +1,90 @@
+name: Encrypted receiver build
+on:
+  push:
+    branches: [codex/receiver-space-internal]
+    paths: [.github/workflows/receiver-space-internal.yml]
+permissions:
+  contents: read
+jobs:
+  receiver:
+    if: github.repository == 'qhhonx/backupduck' && github.event.created && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 55242740f9ab03bae3bd2baf14bf425ab5227954
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+      - name: Prepare Android build tools
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 55242740f9ab03bae3bd2baf14bf425ab5227954
+          rustup target add aarch64-linux-android
+          sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'ndk;27.1.12297006'
+          scripts/build-android.sh
+          (cd apps/android && ./gradlew testDebugUnitTest)
+      - name: Sign only the receiver release
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.BACKUPDUCK_ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.BACKUPDUCK_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/receiver.keystore"
+          trap 'rm -f "$ANDROID_KEYSTORE_FILE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_FILE"
+          unset ANDROID_KEYSTORE_BASE64
+          cd apps/android
+          ./gradlew --no-daemon :app:assembleRelease
+      - name: Verify identity and seal the APK
+        run: |
+          set -euo pipefail
+          apk=apps/android/app/build/outputs/apk/release/app-release.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --print-certs "$apk" | grep -Fx 'Signer #1 certificate SHA-256 digest: 4dd6c7ba1caa93069542dd65607100468bf49a1026dd51d3fd7638ad11361bb3'
+          "$tools/aapt" dump badging "$apk" | grep -F "package: name='app.backupduck' versionCode='93' versionName='0.7.1'"
+          cat > "$RUNNER_TEMP/recipient.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIID/jCCAmagAwIBAgIUAO8VTwsSuzWpcyOL+fCHCVc56BowDQYJKoZIhvcNAQEL
+          BQAwHzEdMBsGA1UEAwwUUmVjZWl2ZXJUZXN0QXJ0aWZhY3QwHhcNMjYxMjI0MTA0
+          MDUxWhcNMjYxMjI3MTA0MDUxWjAfMR0wGwYDVQQDDBRSZWNlaXZlclRlc3RBcnRp
+          ZmFjdDCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAMuhxAn3r9LAFfq+
+          0+PZ5L0hckUpW1EFoou/p+Dw5rHFKGjPUqvJUIizkbmSOnktqrvg27nu/WrjVDq7
+          Da6ehYatShWZOFRVorj2ZbR+dr9dy+4fwNqyjrHu2j6WCTgmY9K47EejK5N243t2
+          l0YTrQE91Lhj6ELfws92ybJHHjZqtLzGNqBpXNLEeHjr1kBXmXTNEwL8iHOalRy/
+          rqLV9D7MujbWhWkYXO9QKokvvHY/1AozCjtRx4lmPNzNP7RJCNXAZQvuN79ZYrOb
+          a8WzJXmHTN6KJ4S8QxH2CNGANLt4a2CjwtldmM1/78Lg2nynUJKt+7hzb7vrUzhg
+          ycBVMVUccpPUBibingJakrU6rxsCEiMgwOtoGOa5OVIQYeGYuR6y0RnqjZdtDZwc
+          hknyIdDtntyGTgVTLFweyA4w0YBoMPR9+WmoC9ilPhv1o5WW9D7YuEmSVJTZ+YF7
+          3wUGCCOGu2K3kUQUC/g2aodiyU27yzt6/TSmtOmr+T/r/2EVmQIDAQABozIwMDAd
+          BgNVHQ4EFgQUOSeC+kGWEVg3HXIRwrwNJ2QZ0FYwDwYDVR0TAQH/BAUwAwEB/zAN
+          BgkqhkiG9w0BAQsFAAOCAYEAG7Y52aAJXc0Pl+MLEwpTCX/a+mNNPRUtncrEXpJK
+          gGrGdt8bSb6WP4XE3RgSST051IIyiCLm1nMuMPRYIyqU/WQNdPmuBq2znhctN1tI
+          A7IbuJVRsWP5gMCmZkvP61isZtF3748WPPpgd5bQC0YtXUGvyWEN7Qe0DNx8CIAW
+          AQWzPMf+hmUSHKSYjbAcBQAR0gM5LnW6eLOGdimqn+1ntsm9IDV/lCtarwYXDVta
+          pBT0uzeyqlIUdFz3NsL8h/WhyW/WPrs0jSG+g32Uy2FLm1JZgV+GofVTnBAJnwLn
+          OdHp6LzsBFoVJoMaiIeOviBGi1NQkEU4QOjXwdu/4pS1xq+eAjDbUbCkhgOUYp5y
+          V0xwz0HIpLFSxei9+AvSNoKfSk+MddXu4dxLyA9r9CwFtw2s30isYphfrpUxiwmi
+          yXYAv/Ih2jM6VipvnKlakEOGPOPwT+WkX1/cba20NCBhe8I2UOapoHo1liejTQWD
+          AIUvjaZvpYXbzUzxgAR8zn4u
+          -----END CERTIFICATE-----
+          CERT
+          sha256sum "$apk"
+          openssl cms -encrypt -binary -aes-256-cbc -in "$apk" -outform DER -out "$RUNNER_TEMP/receiver.cms" "$RUNNER_TEMP/recipient.pem"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: encrypted-receiver
+          path: ${{ runner.temp }}/receiver.cms
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
