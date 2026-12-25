@@ -285,6 +285,9 @@ final class BackgroundTransfer: NSObject, @preconcurrency URLSessionDataDelegate
         await recordDecision("unpaired", tasks: tasks)
         return
       }
+      // A delegate result is already waiting on this serial executor.
+      // Its completion will pump again after committing the receipt.
+      guard finishingTasks.isEmpty else { return }
       // The OS background session can wait an hour for an unreachable private
       // address. Keep its existing requests, but do not fill it with more work
       // until the saved receiver answers an authenticated local-network probe.
@@ -297,9 +300,10 @@ final class BackgroundTransfer: NSObject, @preconcurrency URLSessionDataDelegate
       }
       // Rust limits prepared jobs to a small window; the OS can execute these
       // file uploads consecutively without waking us between assets.
-      while !model.executionBlocked {
+      while !model.executionBlocked && finishingTasks.isEmpty {
         let plan = try await Bridge.call(["op": "prepare_native", "receiver_id": pairing.receiverID])
         guard let request = try JSONDecoder().decode(NativeRequest?.self, from: plan) else {
+          guard finishingTasks.isEmpty else { return }
           await recordDecision("no_eligible_job", tasks: await session.allTasks)
           #if os(iOS)
             endHandoff()
@@ -432,12 +436,16 @@ final class BackgroundTransfer: NSObject, @preconcurrency URLSessionDataDelegate
     finishingTasks.insert(id)
     #if os(iOS)
       let lifetime = ReceiptCallbackLifetime()
+    #elseif os(macOS)
+      let activity = ProcessInfo.processInfo.beginActivity(
+        options: .userInitiatedAllowingIdleSystemSleep, reason: "Recording backup receipt")
     #endif
     schedule {
       defer {
-        self.finishingTasks.remove(id)
         #if os(iOS)
           lifetime.end()
+        #elseif os(macOS)
+          ProcessInfo.processInfo.endActivity(activity)
         #endif
       }
 
@@ -473,8 +481,14 @@ final class BackgroundTransfer: NSObject, @preconcurrency URLSessionDataDelegate
         }
       }
       await self.record(error == nil ? "request_completed" : "request_failed", jobID: attempt?.jobID, context: context)
+      self.finishingTasks.remove(id)
       await self.pump()
-      await BackupEnvironment.activeModel().refresh()
+      #if os(macOS)
+        // The next callback must not queue behind a presentation refresh.
+        Task { await BackupEnvironment.activeModel().refresh() }
+      #else
+        await BackupEnvironment.activeModel().refresh()
+      #endif
       // Keep the last progress through receipt processing; clear only this task.
       self.progressTracker.remove(taskID: id)
       self.publishProgress()

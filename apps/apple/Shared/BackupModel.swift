@@ -884,6 +884,13 @@ enum OriginalPreparationFailure {
     message = nil
     var succeeded = true
     var preparationFailure: String?
+    #if os(macOS)
+      // Scope the activity to actual preparation work. Display and system
+      // idle sleep remain available during unattended imports.
+      let activity = ProcessInfo.processInfo.beginActivity(
+        options: .userInitiatedAllowingIdleSystemSleep, reason: "Preparing backup originals")
+      defer { ProcessInfo.processInfo.endActivity(activity) }
+    #endif
     importing = true
     defer {
       importing = false
@@ -1043,8 +1050,8 @@ enum OriginalPreparationFailure {
         ])
         preparationReason = nil
         message = nil
-        await refresh()
         if !executionBlocked { startWorker() }
+        await refresh()
       } catch {
         // An access hold interrupts export without turning durable preparation
         // into a failed source that would need a manual retry after renewal.
