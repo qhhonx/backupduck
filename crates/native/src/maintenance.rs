@@ -625,6 +625,9 @@ impl Maintenance {
         Ok(json!({"total":total,"run":run,"items":rows}))
     }
     pub fn pending(&self, receiver: &str) -> Result<Value> {
+        self.pending_page(receiver, 5)
+    }
+    pub fn pending_page(&self, receiver: &str, limit: u32) -> Result<Value> {
         let count: i64 = self
             .conn
             .query_row(
@@ -633,9 +636,12 @@ impl Maintenance {
                 |r| r.get(0),
             )
             .map_err(database)?;
-        let mut s=self.conn.prepare("SELECT source FROM pending_sources WHERE receiver=?1 AND retry_at<=?2 AND (error_code IS NULL OR error_code IN ('local_cache_budget','local_free_space','network')) ORDER BY created_at_ms DESC,source LIMIT 5").map_err(database)?;
+        if limit == 0 {
+            return Ok(json!({"count":count,"sources":[],"unordered":[],"preparations":[]}));
+        }
+        let mut s=self.conn.prepare("SELECT source FROM pending_sources WHERE receiver=?1 AND retry_at<=?2 AND (error_code IS NULL OR error_code IN ('local_cache_budget','local_free_space','network')) ORDER BY created_at_ms DESC,source LIMIT ?3").map_err(database)?;
         let ids = s
-            .query_map(params![receiver, now()], |r| r.get::<_, String>(0))
+            .query_map(params![receiver, now(), limit], |r| r.get::<_, String>(0))
             .map_err(database)?
             .collect::<std::result::Result<Vec<_>, _>>()
             .map_err(database)?;

@@ -474,7 +474,13 @@ final class BackgroundTransfer: NSObject, @preconcurrency URLSessionDataDelegate
           command["failure"] =
             authenticationErrors.contains(nsError.code) ? "authentication" : "network"
         }
-        do { _ = try await Bridge.call(command) } catch let failure as Bridge.Failure
+        do {
+          _ = try await Bridge.call(command)
+          if !routeChanged, !cancelled, error == nil, (200..<300).contains(code),
+            task.originalRequest?.httpMethod == "POST" {
+            BackupEnvironment.activeModel().requestPreparation()
+          }
+        } catch let failure as Bridge.Failure
           where failure.code == "conflict"
         { /* A superseded callback is harmless. */  } catch {
           BackupEnvironment.activeModel().message = error.localizedDescription

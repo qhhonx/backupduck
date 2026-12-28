@@ -6,6 +6,65 @@ import XCTest
 
 @MainActor final class BackgroundTests: XCTestCase {
   #if targetEnvironment(simulator)
+  /// Run on a disposable simulator with Photos access. A single submission
+  /// must refill beyond the first page without repeated calls from the test.
+  func testForegroundRefillTransfersTwelvePhotoKitOriginals() async throws {
+    guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else {
+      throw XCTSkip("Grant Photos access on the disposable simulator")
+    }
+    let model = BackupModel.shared
+    await model.open()
+    model.refreshPhotoAccess()
+    let oldRestore = BackupEnvironment.restoresSenderNetwork
+    let oldPairing = model.pairing
+    guard oldPairing == nil, try Keychain.read() == nil else {
+      throw XCTSkip("This test needs an unpaired disposable simulator")
+    }
+    let wasPaused = model.paused
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let data = try await Bridge.call(["op": "start_receiver", "root": root.path,
+      "listen": "127.0.0.1:18497", "capacity": 32 * 1024 * 1024])
+    addTeardownBlock { @MainActor in
+      await model.setPaused(true)
+      _ = try? await Bridge.call(["op": "stop_receiver"])
+      BackupEnvironment.restoresSenderNetwork = oldRestore
+      model.pairing = oldPairing
+      if (try? Keychain.read()) == data { try? BackupEnvironment.credentials.discardLeftover() }
+      await model.setPaused(wasPaused, discoverAfterResume: false)
+      try? FileManager.default.removeItem(at: root)
+    }
+    BackupEnvironment.restoresSenderNetwork = { true }
+    // Background URLSession authenticates against the persisted pairing.
+    try Keychain.save(data)
+    model.pairing = try JSONDecoder().decode(Pairing.self, from: data)
+    let photos = (0..<12).map { i in
+      UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { context in
+        UIColor(white: CGFloat(i) / 12, alpha: 1).setFill()
+        context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+      }
+    }
+    var ids = [String]()
+    try await PHPhotoLibrary.shared().performChanges {
+      ids = photos.compactMap {
+        PHAssetChangeRequest.creationRequestForAsset(from: $0).placeholderForCreatedAsset?.localIdentifier
+      }
+    }
+    XCTAssertEqual(ids.count, 12)
+    let accepted = await model.backupSelectedAssets(ids, requestAuthorization: false)
+    XCTAssertTrue(accepted)
+    let selected = Set(ids)
+    try await waitUntil {
+      let rows = try? await Bridge.call(["op": "jobs"])
+      let jobs = rows.flatMap { try? JSONDecoder().decode([BackupJob].self, from: $0) } ?? []
+      let delivered = jobs.filter { selected.contains($0.asset.source_id) && $0.state == "received" }
+      return delivered.count == 12 && Set(delivered.map { $0.asset.source_id }) == selected
+    }
+    let log = try await Bridge.call(["op":"activity_log", "receiver":false])
+    let entries = try XCTUnwrap(JSONSerialization.jsonObject(with: log) as? [[String:Any]])
+    let times = entries.filter { $0["code"] as? String == "transfer_queued" }.compactMap { $0["ts"] as? Int }.sorted()
+    if let first = times.first { print("PhotoKit enqueue offsets (s)", times.map { $0 - first }) }
+  }
+
   func testLargeHistoryAndLibraryStatesUseTheSamePendingQueue() async throws {
     await BackupModel.shared.open()
     let receiver = UUID().uuidString

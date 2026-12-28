@@ -8,6 +8,26 @@ import XCTest
 #endif
 
 @MainActor final class SelectionBackupActionTests: XCTestCase {
+  func testForegroundPreparationRechecksAdmissionWithoutFiveItemPollingGap() async {
+    var prepared: [String] = []
+    await BackupModel.fillOriginals(continuous: true) {
+      guard prepared.count < 12 else { return nil }
+      return BackupModel.SourcePreparation(request_id: "r-\(prepared.count)",
+        source: "asset", revision: "rev", repeat: true)
+    } prepare: { item in
+      prepared.append(item.request_id)
+    }
+    XCTAssertEqual(prepared, (0..<12).map { "r-\($0)" })
+  }
+
+  func testStalledOriginalYieldsToTheNextWake() async {
+    var attempts = 0
+    await BackupModel.fillOriginals(continuous: true) {
+      BackupModel.SourcePreparation(request_id: "same", source: "asset", revision: nil, repeat: false)
+    } prepare: { _ in attempts += 1 }
+    XCTAssertEqual(attempts, 1)
+  }
+
   private struct PreparationFailure: LocalizedError {
     var errorDescription: String? { "Could not check the selected photos." }
   }

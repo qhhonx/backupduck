@@ -427,13 +427,19 @@ impl SenderHost {
     }
     pub fn pending_sources(&self, receiver: &str) -> Result<serde_json::Value> {
         let sender = self.sender.lock().map_err(lock)?;
-        let mut pending = self.maintenance.lock().map_err(lock)?.pending(receiver)?;
+        let maintenance = self.maintenance.lock().map_err(lock)?;
         if sender.execution_blocked(now())? || sender.defer_preparation(receiver)? {
-            for key in ["sources", "unordered", "preparations"] {
-                pending[key] = json!([]);
-            }
+            return maintenance.pending_page(receiver, 0);
         }
-        Ok(pending)
+        maintenance.pending(receiver)
+    }
+    fn next_export(&self, receiver: &str) -> Result<Value> {
+        let sender = self.sender.lock().map_err(lock)?;
+        let allowed = sender.can_prepare_original(receiver, now())?;
+        self.maintenance
+            .lock()
+            .map_err(lock)?
+            .pending_page(receiver, u32::from(allowed))
     }
     pub fn set_concurrent_uploads(&self, limit: u32) -> Result<()> {
         self.sender
@@ -731,6 +737,9 @@ enum Command {
         space_only: bool,
     },
     PendingSources {
+        receiver_id: String,
+    },
+    NextExport {
         receiver_id: String,
     },
     SourceDates {
@@ -1393,6 +1402,7 @@ fn dispatch(command: Command) -> Result<Value> {
             Ok(json!({}))
         }
         Command::PendingSources { receiver_id } => sender()?.pending_sources(&receiver_id),
+        Command::NextExport { receiver_id } => sender()?.next_export(&receiver_id),
         Command::SourceDates { receiver_id, dates } => {
             sender()?
                 .maintenance

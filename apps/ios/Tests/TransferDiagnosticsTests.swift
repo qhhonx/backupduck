@@ -2,6 +2,31 @@ import XCTest
 @testable import BackupDuck
 
 @MainActor final class TransferDiagnosticsTests: XCTestCase {
+  func testBackgroundPreparationUsesTheDurableQueueAndLeavesTheRestForAnotherWake() async throws {
+    await BackupModel.shared.open()
+    let receiver = "bounded-export-" + UUID().uuidString
+    let sources = (0..<12).map { "asset-\($0)" }
+    _ = try await Bridge.call(["op": "schedule_sources", "receiver_id": receiver, "sources": sources])
+    let dates = sources.enumerated().map { [$0.element, $0.offset] as [Any] }
+    _ = try await Bridge.call(["op": "source_dates", "receiver_id": receiver, "dates": dates])
+    var prepared: [String] = []
+    try await BackupModel.fillOriginals(continuous: false) {
+      let data = try await Bridge.call(["op": "next_export", "receiver_id": receiver])
+      struct Page: Decodable { let preparations: [BackupModel.SourcePreparation] }
+      return try JSONDecoder().decode(Page.self, from: data).preparations.first
+    } prepare: { item in
+      prepared.append(item.source)
+      _ = try? await Bridge.call(["op": "source_result", "receiver_id": receiver,
+        "source": item.request_id, "complete": true])
+    }
+    XCTAssertEqual(prepared, Array(sources.reversed().prefix(5)))
+    let data = try await Bridge.call(["op": "pending_sources", "receiver_id": receiver])
+    XCTAssertEqual((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["count"] as? Int, 7)
+    for id in sources {
+      _ = try await Bridge.call(["op": "source_result", "receiver_id": receiver, "source": id, "complete": true])
+    }
+  }
+
   func testOldPersistedTasksRemainReadableAndNewCorrelationSurvivesRelaunch() throws {
     let legacy = try JSONDecoder().decode(NativeAttempt.self,
       from: Data(#"{"job_id":7,"generation":2,"receiver_id":"peer"}"#.utf8))

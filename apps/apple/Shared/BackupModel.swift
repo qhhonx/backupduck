@@ -384,6 +384,8 @@ enum OriginalPreparationFailure {
   private var opened = false
   private var queueOpened = false
   private var refreshTask: Task<Void, Never>?
+  private var preparationTask: Task<Void, Never>?
+  private var lastRemovedSourceCheck = Date.distantPast
   private var processingEventsTask: Task<Void, Never>?
   private var lastScheduleError: Int?
   let root: URL
@@ -483,7 +485,11 @@ enum OriginalPreparationFailure {
             await BackgroundTransfer.shared.kick()
             await discoverPhotos()
             await scanHistoricalImport()
-            await processPendingImports()
+            requestPreparation()
+            if Date().timeIntervalSince(lastRemovedSourceCheck) >= 60 {
+              lastRemovedSourceCheck = Date()
+              await closeRemovedSources()
+            }
           }
           try? await Task.sleep(nanoseconds: 3_000_000_000)
         }
@@ -592,6 +598,7 @@ enum OriginalPreparationFailure {
       } else {
         startWorker()
         if discoverAfterResume { await discoverPhotos() }
+        requestPreparation()
       }
       scheduleBackgroundWork()
       return true
@@ -677,6 +684,7 @@ enum OriginalPreparationFailure {
   /// design catalog replaces the model whenever a scenario changes.
   func stop() {
     refreshTask?.cancel(); refreshTask = nil
+    preparationTask?.cancel(); preparationTask = nil
     stopProcessingEvents()
     receiverDiscovery.update(pairing: nil, active: false)
   }
@@ -878,7 +886,7 @@ enum OriginalPreparationFailure {
       if pairing?.receiverID == target.receiverID { _ = await setPaused(false, discoverAfterResume: false) }
       await refreshPendingImportCount()
       scheduleBackgroundWork()
-      Task { await processPendingImports() }
+      requestPreparation()
       return true
     } catch {
       message = error.localizedDescription
@@ -928,11 +936,7 @@ enum OriginalPreparationFailure {
           "sources": Array(identifiers[start..<min(start + 10000, identifiers.count)]),
         ])
       }
-      let pending = try await Bridge.call([
-        "op": "pending_sources", "receiver_id": target.receiverID,
-      ])
-      pendingImports =
-        (try JSONSerialization.jsonObject(with: pending) as? [String: Any])?["count"] as? Int ?? 0
+      if preparation == nil { await refreshPendingImportCount() }
     } catch {
       message = error.localizedDescription
       return false
@@ -1075,11 +1079,13 @@ enum OriginalPreparationFailure {
         preparationReason = nil
         message = nil
         if !executionBlocked { startWorker() }
-        await refresh()
+        // Automatic preparation can move on as soon as the handoff is durable.
+        // Receipt callbacks and the periodic refresh update the overview.
+        if preparation == nil { await refresh() }
       } catch {
         // An access hold interrupts export without turning durable preparation
         // into a failed source that would need a manual retry after renewal.
-        if subscriptionExecutionBlocked { return false }
+        if executionBlocked || Task.isCancelled { return false }
         succeeded = false
         message = error.localizedDescription
         if preparationFailure == nil { preparationFailure = message }
@@ -1093,15 +1099,11 @@ enum OriginalPreparationFailure {
         ])
       }
     }
-    if let data = try? await Bridge.call([
-      "op": "pending_sources", "receiver_id": target.receiverID,
-    ]),
-      let pending = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    {
-      pendingImports = pending["count"] as? Int ?? 0
+    if preparation == nil {
+      await refreshPendingImportCount()
+      if !executionBlocked { startWorker() }
+      scheduleBackgroundWork()
     }
-    if !executionBlocked { startWorker() }
-    scheduleBackgroundWork()
     if !succeeded, let preparationFailure { message = preparationFailure }
     return succeeded
   }
@@ -1173,47 +1175,85 @@ enum OriginalPreparationFailure {
       preparationReason = nil
     }
   }
+  // Receipt callbacks can wake the producer without holding up the URLSession
+  // executor. There is only one PhotoKit writer and no host-side job queue.
+  func requestPreparation() {
+    guard preparationTask == nil, Self.canPoll, !executionBlocked, ready, networkingStarted,
+      BackupEnvironment.usesPhotoLibrary, let receiver = pairing?.receiverID else { return }
+    preparationTask = Task { [weak self] in
+      guard let self else { return }
+      defer { self.preparationTask = nil }
+      guard !Task.isCancelled, self.pairing?.receiverID == receiver else { return }
+      await self.processPendingImports(continuous: true)
+    }
+  }
+  private struct ExportPage: Decodable {
+    let count: Int
+    let unordered: [String]
+    let preparations: [SourcePreparation]
+  }
+  private func nextOriginal(_ receiver: String, continuous: Bool) async throws -> SourcePreparation? {
+    while !Task.isCancelled && pairing?.receiverID == receiver && (!continuous || Self.canPoll) {
+      let data = try await Bridge.call(["op": "next_export", "receiver_id": receiver])
+      guard pairing?.receiverID == receiver else { return nil }
+      let page = try JSONDecoder().decode(ExportPage.self, from: data)
+      if pendingImports != page.count { pendingImports = page.count }
+      if page.count == 0 { preparationReason = nil }
+      guard !executionBlocked, !scanningHistory, !importing, photoAccess == .full || photoAccess == .limited,
+        !page.unordered.isEmpty || !page.preparations.isEmpty, await canPrepareForReceiver() else { return nil }
+      if page.unordered.isEmpty {
+        if storage?.export_allowance == 0 {
+          await refreshStorage()
+          guard storage?.export_allowance != 0 else { preparationReason = storage?.reason; return nil }
+        }
+        return page.preparations.first
+      }
+      // Backfill only capture dates. Never export originals for ordering.
+      let dates = await PhotoBackupOrder.captureDates(page.unordered)
+      try Task.checkCancellation()
+      guard pairing?.receiverID == receiver else { return nil }
+      _ = try await Bridge.call(["op": "source_dates", "receiver_id": receiver,
+        "dates": page.unordered.map { [$0, dates[$0] ?? Int64.min] as [Any] }])
+    }
+    return nil
+  }
+  static func fillOriginals(continuous: Bool, next: () async throws -> SourcePreparation?,
+    prepare: (SourcePreparation) async -> Void) async rethrows {
+    var previous: String?
+    var count = 0
+    // Explicit background wakes retain their bounded pass. In the foreground
+    // the core rechecks the window and receiver holds after every handoff.
+    while !Task.isCancelled && (continuous || count < 5) {
+      guard let request = try await next(), !Task.isCancelled,
+        request.request_id != previous else { return }
+      previous = request.request_id
+      await prepare(request)
+      count += 1
+    }
+  }
   private var orderingPendingSources = false
-  func processPendingImports() async {
-    guard BackupEnvironment.usesPhotoLibrary, ready, !importing, !orderingPendingSources, let pairing else { return }
-    await closeRemovedSources()
+  func processPendingImports(continuous: Bool = false) async {
+    guard BackupEnvironment.usesPhotoLibrary, ready, !importing, !orderingPendingSources,
+      let receiver = pairing?.receiverID else { return }
     orderingPendingSources = true
     defer { orderingPendingSources = false }
+    var attempted = false
     do {
-      // Persist capture dates once, including existing queues, before choosing a
-      // batch. Read metadata off-main; never download originals for ordering.
-      var result: [String: Any]?
-      while true {
-        guard !Task.isCancelled, self.pairing?.receiverID == pairing.receiverID else { return }
-        let data = try await Bridge.call(["op": "pending_sources", "receiver_id": pairing.receiverID])
-        guard self.pairing?.receiverID == pairing.receiverID else { return }
-        result = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        pendingImports = result?["count"] as? Int ?? 0
-        guard !executionBlocked, photoAccess == .full || photoAccess == .limited else { return }
-        guard await canPrepareForReceiver() else { return }
-        let unordered = result?["unordered"] as? [String] ?? []
-        if unordered.isEmpty { break }
-        let dates = await PhotoBackupOrder.captureDates(unordered)
-        try Task.checkCancellation()
-        _ = try await Bridge.call(["op": "source_dates", "receiver_id": pairing.receiverID,
-          "dates": unordered.map { [$0, dates[$0] ?? Int64.min] as [Any] }])
+      try await Self.fillOriginals(continuous: continuous) {
+        try await self.nextOriginal(receiver, continuous: continuous)
+      } prepare: { request in
+        guard self.pairing?.receiverID == receiver, !self.executionBlocked,
+          !self.scanningHistory, !self.importing, !continuous || Self.canPoll else { return }
+        attempted = true
+        _ = await self.importAssets([request.source], requestAuthorization: false,
+          rebackupReceived: request.repeat, preparation: request)
       }
-      if pendingImports == 0 { preparationReason = nil }
-      if let storage, storage.export_allowance == 0 {
-        preparationReason = storage.reason
-        return
+      if attempted {
+        if !continuous { await refreshPendingImportCount() }
+        scheduleBackgroundWork()
       }
-      if !executionBlocked, let entries = result?["preparations"] as? [[String: Any]] {
-        let requests = try JSONDecoder().decode([SourcePreparation].self,
-          from: JSONSerialization.data(withJSONObject: entries))
-        for request in requests {
-          guard !Task.isCancelled, self.pairing?.receiverID == pairing.receiverID, !executionBlocked else { return }
-          // Legacy source-only membership retains its existing batching path;
-          // registered requests preserve the exact revision and repeat identity.
-          _ = await importAssets([request.source], requestAuthorization: false,
-            rebackupReceived: request.repeat, preparation: request)
-        }
-      }
+    } catch is CancellationError {
+      return
     } catch { message = error.localizedDescription }
   }
   var waitingReason: String? {

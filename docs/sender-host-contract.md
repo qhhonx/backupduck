@@ -36,6 +36,12 @@ and repeat intent. `source_preparations` returns eligible work; `pending_sources
 provides the Apple-compatible view. `source_result` records completion or failure;
 `retry_sources` restores the selected receiver's preparation work.
 
+Apple hosts use `next_export` before each automatic original export. This reads
+one eligible intent in durable order while the receiver has fewer than two
+transfer windows of queued and running jobs. A full window or an execution
+hold returns the backlog count without exporting originals. A receipt can
+wake preparation directly. The periodic poll remains a fallback.
+
 Hosts persist access descriptions before core registration and reconcile the
 handoff by stable identity. Independent databases are not a cross-store atomic
 transaction. Replay cannot revive completed work or redirect it to another target.

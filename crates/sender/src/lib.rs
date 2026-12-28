@@ -823,6 +823,24 @@ impl Sender {
             Ok(1)
         }
     }
+    /// Keep one window in flight and at most one ready to replace it. The
+    /// host asks again before each original, including after a receiver hold.
+    pub fn can_prepare_original(&self, receiver: &str, now: i64) -> Result<bool> {
+        if self.execution_blocked(now)? || self.defer_preparation(receiver)? {
+            return Ok(false);
+        }
+        let limit = 2 * self.transfer_window(receiver)?;
+        let prepared: u32 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM (SELECT 1 FROM jobs WHERE receiver_id=?1
+                AND state IN ('running','queued') LIMIT ?2)",
+                params![receiver, limit],
+                |r| r.get(0),
+            )
+            .map_err(db)?;
+        Ok(prepared < limit)
+    }
     pub fn claim_native(&mut self, receiver: &str, now: i64) -> Result<Option<Job>> {
         let active: u32 = self
             .conn

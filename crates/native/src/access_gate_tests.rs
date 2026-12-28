@@ -85,6 +85,111 @@ fn access_hold_preserves_pending_preparation_and_user_intent_across_restart() {
 }
 
 #[test]
+fn original_preparation_refills_after_receipt_and_respects_the_receiver_window() {
+    let root = Temp::new();
+    let host = SenderHost::open(&root.0).unwrap();
+    {
+        let m = host.maintenance.lock().unwrap();
+        for receiver in ["pixel", "other"] {
+            for i in 0..10 {
+                m.register_preparation(&maintenance::PreparationRegistration {
+                    receiver_id: receiver.into(),
+                    request_id: format!("request-{i}"),
+                    source: format!("photo-{i}"),
+                    revision: Some("rev".into()),
+                    repeat: i == 9,
+                    captured_at_ms: Some(i),
+                    error: None,
+                })
+                .unwrap();
+            }
+        }
+    }
+    let page = host.next_export("pixel").unwrap();
+    assert_eq!(page["preparations"].as_array().unwrap().len(), 1);
+    assert_eq!(page["preparations"][0]["request_id"], "request-9");
+    assert_eq!(page["preparations"][0]["repeat"], true);
+    assert_eq!(page["preparations"][0]["revision"], "rev");
+    host.pause(true).unwrap();
+    assert_eq!(
+        host.next_export("pixel").unwrap()["preparations"],
+        json!([])
+    );
+    host.pause(false).unwrap();
+    host.set_bundle_upload("pixel", true).unwrap();
+    host.set_concurrent_uploads(2).unwrap();
+    let path = root.0.join("photo.jpg");
+    fs::write(&path, b"temporary").unwrap();
+    for i in 0..4 {
+        assert_eq!(host.next_export("pixel").unwrap()["count"], 10);
+        assert!(!host.next_export("pixel").unwrap()["preparations"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+        let (asset, sources) = manifest(
+            format!("prepared-{i}"),
+            "1".into(),
+            AssetKind::Photo,
+            BTreeMap::new(),
+            vec![ExportedResource {
+                role: ResourceRole::Photo,
+                filename: "photo.jpg".into(),
+                media_type: "image/jpeg".into(),
+                path: path.clone(),
+            }],
+        )
+        .unwrap();
+        host.enqueue("pixel", asset, sources).unwrap();
+    }
+    let job = host
+        .sender
+        .lock()
+        .unwrap()
+        .claim_native("pixel", now())
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        host.next_export("pixel").unwrap()["preparations"],
+        json!([])
+    );
+    assert_eq!(host.next_export("pixel").unwrap()["count"], 10);
+    assert_eq!(
+        host.next_export("other").unwrap()["preparations"][0]["source"],
+        "photo-9"
+    );
+    let receipt = AssetStatus {
+        asset_id: job.asset.id().unwrap(),
+        receipt: ReceiptState::Received,
+        processing: ProcessingState::Pending,
+        processing_error: None,
+        resources: job
+            .asset
+            .resources
+            .iter()
+            .map(|r| ResourceStatus {
+                sha256: r.sha256.clone(),
+                offset: r.size,
+                complete: true,
+            })
+            .collect(),
+    };
+    host.sender
+        .lock()
+        .unwrap()
+        .acknowledge(&job.attempt(), &receipt)
+        .unwrap();
+    assert_eq!(
+        host.next_export("pixel").unwrap()["preparations"][0]["source"],
+        "photo-9"
+    );
+    host.set_access(false, None).unwrap();
+    assert_eq!(
+        host.next_export("pixel").unwrap()["preparations"],
+        json!([])
+    );
+}
+
+#[test]
 fn low_space_sends_only_a_manifest_and_preserves_preparations() {
     let root = Temp::new();
     let host = SenderHost::open(&root.0).unwrap();
@@ -149,6 +254,10 @@ fn low_space_sends_only_a_manifest_and_preserves_preparations() {
         )
         .unwrap();
     assert_eq!(job.error_code.as_deref(), Some("low_space"));
+    assert_eq!(
+        host.next_export("pixel").unwrap()["preparations"],
+        json!([])
+    );
     assert!(host.prepare_native("pixel").unwrap().is_none());
     let pending = host.pending_sources("pixel").unwrap();
     assert_eq!(pending["count"], 1);
