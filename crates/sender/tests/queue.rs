@@ -330,6 +330,72 @@ fn full_receiver_bounds_probes_and_an_old_receipt_does_not_reopen_uploads() {
 }
 
 #[test]
+fn probe_interval_survives_repeated_rejections_busy_and_restart() {
+    let t = Temp::new();
+    let mut s = Sender::open(&t.0).unwrap();
+    add(&mut s);
+    for i in 0..18 {
+        let now = i * 60;
+        let j = s.claim_native("receiver-1", now).unwrap().unwrap();
+        assert_eq!(s.is_space_probe(&j.attempt()).unwrap(), i != 0);
+        let failure = if i == 12 {
+            Failure::Busy
+        } else {
+            Failure::LowSpace
+        };
+        s.fail(&j.attempt(), failure, now).unwrap();
+        assert!(s.claim_native("receiver-1", now + 59).unwrap().is_none());
+        if i == 8 {
+            drop(s);
+            s = Sender::open(&t.0).unwrap();
+        }
+    }
+}
+
+#[test]
+fn upgrade_probes_before_old_item_deadlines_and_only_releases_space_waits() {
+    let t = Temp::new();
+    let mut s = Sender::open(&t.0).unwrap();
+    let base = add(&mut s);
+    for source in ["second", "paused", "other-error"] {
+        let mut a = asset();
+        a.source_id = source.into();
+        s.enqueue("receiver-1", a, base.sources.clone()).unwrap();
+    }
+    let mut ids = Vec::new();
+    for _ in 0..4 {
+        ids.push(s.claim("receiver-1", 0).unwrap().unwrap());
+    }
+    s.pause_job(ids[2].id).unwrap();
+    s.fail(&ids[3].attempt(), Failure::Capacity, 0).unwrap();
+    for j in &ids[..2] {
+        s.fail(&j.attempt(), Failure::LowSpace, 0).unwrap();
+    }
+    drop(s);
+    // Simulate the persisted retry deadlines of a previous build.
+    let db = rusqlite::Connection::open(t.0.join("sender.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE jobs SET next_attempt_at=900, attempts=8 WHERE state='waiting'",
+        [],
+    )
+    .unwrap();
+    drop(db);
+    let mut s = Sender::open(&t.0).unwrap();
+    assert!(s.claim("receiver-1", 59).unwrap().is_none());
+    let probe = s.claim("receiver-1", 60).unwrap().unwrap();
+    assert!(s.is_space_probe(&probe.attempt()).unwrap());
+    s.bind_native_task(&probe.attempt(), "check").unwrap();
+    s.complete_native(&probe.attempt(), "check", &status(&probe, false))
+        .unwrap();
+    for j in &ids[..2] {
+        assert_eq!(s.job(j.id).unwrap().state, JobState::Queued);
+        assert_eq!(s.job(j.id).unwrap().attempts, 0);
+    }
+    assert_eq!(s.job(ids[2].id).unwrap().state, JobState::Paused);
+    assert_eq!(s.job(ids[3].id).unwrap().next_attempt_at, 900);
+}
+
+#[test]
 fn transient_failure_is_automatic_permanent_failure_requires_action() {
     let t = Temp::new();
     let mut s = Sender::open(&t.0).unwrap();

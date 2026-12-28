@@ -710,6 +710,21 @@ impl Sender {
             }
         }
         let probe = due.is_some() && id.is_none();
+        if probe {
+            // The receiver deadline owns admission. In particular, older
+            // databases can still have per-item delays of up to 15 minutes.
+            // Rotate through untried and least recently deferred candidates
+            // so a single oversized file cannot block smaller items.
+            id = tx.query_row(
+                "SELECT j.id FROM jobs j JOIN receiver_space s ON s.receiver_id=j.receiver_id
+                 WHERE j.receiver_id=?1 AND (j.state='queued' OR
+                   (j.state='waiting' AND (j.error_code='low_space' OR
+                     (j.error_code='busy' AND j.id=s.probe_job AND j.generation=s.probe_generation))))
+                 ORDER BY CASE WHEN j.state='queued' THEN 0 ELSE j.next_attempt_at END,
+                   CAST(json_extract(j.manifest,'$.metadata.created_at_ms') AS INTEGER) DESC,
+                   json_extract(j.manifest,'$.source_id'),j.id LIMIT 1",
+                [receiver], |r| r.get(0)).optional().map_err(db)?;
+        }
         if id.is_none() {
             id = tx.query_row("SELECT id FROM jobs WHERE receiver_id=?1 AND (state='queued' OR (state='waiting' AND next_attempt_at<=?2)) ORDER BY CAST(json_extract(manifest,'$.metadata.created_at_ms') AS INTEGER) DESC,json_extract(manifest,'$.source_id'),id LIMIT 1",params![receiver,now],|r|r.get(0)).optional().map_err(db)?;
         }
@@ -893,11 +908,21 @@ impl Sender {
             .map_err(db)?;
             return Ok(());
         }
-        conn.execute(
-            "DELETE FROM receiver_space WHERE probe_job=?1 AND probe_generation=?2",
-            params![a.job_id, a.generation],
-        )
-        .map_err(db)?;
+        let reopened = conn
+            .execute(
+                "DELETE FROM receiver_space WHERE probe_job=?1 AND probe_generation=?2",
+                params![a.job_id, a.generation],
+            )
+            .map_err(db)?;
+        if reopened != 0 {
+            conn.execute(
+                "UPDATE jobs SET state='queued',attempts=0,next_attempt_at=0,error_code=NULL
+                 WHERE receiver_id=(SELECT receiver_id FROM jobs WHERE id=?1)
+                   AND state='waiting' AND error_code='low_space'",
+                [a.job_id],
+            )
+            .map_err(db)?;
+        }
         Ok(())
     }
     pub fn acknowledge(&mut self, a: &Attempt, status: &AssetStatus) -> Result<()> {
@@ -911,13 +936,14 @@ impl Sender {
         if bytes > i64::MAX as u64 {
             return Err(Error::Capacity);
         }
-        Self::admitted(&self.conn, a, status)?;
-        self.conn.execute("UPDATE jobs SET confirmed_bytes=?1,state=?2,native_task_id=CASE WHEN ?2='received' THEN NULL ELSE native_task_id END WHERE id=?3",params![bytes as i64,if status.receipt==ReceiptState::Received {"received"} else {"running"},a.job_id]).map_err(db)?;
+        let tx = self.conn.transaction().map_err(db)?;
+        Self::admitted(&tx, a, status)?;
+        tx.execute("UPDATE jobs SET confirmed_bytes=?1,state=?2,native_task_id=CASE WHEN ?2='received' THEN NULL ELSE native_task_id END WHERE id=?3",params![bytes as i64,if status.receipt==ReceiptState::Received {"received"} else {"running"},a.job_id]).map_err(db)?;
         if status.receipt == ReceiptState::Received {
-            self.conn.execute("INSERT OR REPLACE INTO processing_observations(job_id,state,error,checked_at) VALUES(?1,?2,?3,0)",
+            tx.execute("INSERT OR REPLACE INTO processing_observations(job_id,state,error,checked_at) VALUES(?1,?2,?3,0)",
                 params![a.job_id, processing_name(&status.processing), status.processing_error]).map_err(db)?;
         }
-        Ok(())
+        tx.commit().map_err(db)
     }
     /// Select a small due batch without changing transport completion or retrying bytes.
     pub fn processing_due(
@@ -1023,14 +1049,20 @@ impl Sender {
     }
     pub fn fail(&mut self, a: &Attempt, failure: Failure, now: i64) -> Result<()> {
         let job = self.current(a)?;
-        // Stable per-job jitter, capped exponential backoff; no sleeping in core.
-        let base = if matches!(failure, Failure::Capacity | Failure::LowSpace) {
-            60i64
+        // A receiver in maintenance can answer a space probe with Busy.
+        // Do not compound the probe interval with a second retry timer.
+        let delay = if failure == Failure::LowSpace
+            || (failure == Failure::Busy && self.is_space_probe(a)?)
+        {
+            SPACE_PROBE_SECONDS
         } else {
-            5
+            let base = if failure == Failure::Capacity {
+                60i64
+            } else {
+                5
+            };
+            (base * (1i64 << job.attempts.saturating_sub(1).min(8))).min(900) + job.id.rem_euclid(7)
         };
-        let delay = (base * (1i64 << job.attempts.saturating_sub(1).min(8))).min(900)
-            + job.id.rem_euclid(7);
         let due = now.max(0).saturating_add(delay);
         let code = serde_json::to_value(&failure)?.as_str().unwrap().to_owned();
         let tx = self.conn.transaction().map_err(db)?;
@@ -1042,6 +1074,9 @@ impl Sender {
                 params![job.receiver_id, now.saturating_add(SPACE_PROBE_SECONDS)],
             )
             .map_err(db)?;
+        } else if failure == Failure::Busy {
+            tx.execute("UPDATE receiver_space SET next_probe=?1 WHERE probe_job=?2 AND probe_generation=?3",
+                params![due,a.job_id,a.generation]).map_err(db)?;
         }
         tx.execute("UPDATE jobs SET state=?1,next_attempt_at=?2,error_code=?3,native_task_id=NULL WHERE id=?4",params![if failure.automatic(){"waiting"}else{"failed"},due,code,a.job_id]).map_err(db)?;
         tx.commit().map_err(db)

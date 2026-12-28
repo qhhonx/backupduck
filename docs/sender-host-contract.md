@@ -23,8 +23,10 @@ claim eligibility and compatibility fallback remain shared policy.
 An authenticated `low_space` response closes admission for that receiver across
 restarts. Outstanding requests can finish, including reserved chunk transfers.
 While transfer candidates remain, automatic preparation for that receiver waits.
-The next eligible admission check sends a single manifest after a minute. Only
-the matching attempt's accepted registration reopens the transfer window.
+The next eligible admission check sends a single manifest after a minute, even
+when previous versions stored longer low-space delays on individual jobs.
+Only the matching attempt's accepted registration reopens the transfer window
+and requeues the same receiver's remaining low-space waits immediately.
 Replayed receipts, other receivers and explicit user pauses remain independent.
 
 ## Durable preparation
