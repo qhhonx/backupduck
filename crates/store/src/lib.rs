@@ -294,7 +294,20 @@ impl Receiver {
         self.reclaim_unreferenced()
     }
     pub fn reclaim_unreferenced(&mut self) -> Result<u64> {
-        let mut query=self.conn.prepare("SELECT hash,size FROM blobs WHERE NOT EXISTS (SELECT 1 FROM assets,json_each(assets.manifest,'$.resources') AS r WHERE originals_released=0 AND json_extract(r.value,'$.sha256')=blobs.hash)").map_err(db)?;
+        // Build the retained set once while the receiver is locked. Include
+        // unfinished transfers: both partial and complete files may be shared.
+        let mut query = self
+            .conn
+            .prepare(
+                "SELECT hash, size FROM blobs
+                 WHERE hash NOT IN (
+                     SELECT json_extract(r.value, '$.sha256')
+                     FROM assets, json_each(assets.manifest, '$.resources') AS r
+                     WHERE originals_released = 0
+                       AND json_extract(r.value, '$.sha256') IS NOT NULL
+                 )",
+            )
+            .map_err(db)?;
         let blobs = query
             .query_map([], |r| {
                 Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64))

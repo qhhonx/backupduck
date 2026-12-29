@@ -655,6 +655,79 @@ fn receiver_catalog_never_repairs_or_removes_partial_files() {
 }
 
 #[test]
+fn reclaim_keeps_a_shared_still_and_partial_video_until_the_last_owner_releases() {
+    use backupduck_store::retention::GalleryCopy;
+    let t = Scratch::new();
+    let mut receiver = Receiver::open(&t.0, 100000).unwrap();
+    let (photo, photo_bytes) = asset(false);
+    let photo_id = receive(&mut receiver, &photo, &photo_bytes).asset_id;
+    let (mut motion, bytes) = asset(true);
+    motion.source_id = "other-motion".into();
+    let live_id = receiver.register(motion.clone()).unwrap().asset_id;
+    let video = &motion.resources[1].sha256;
+    let (start, end) = bytes[1].split_at(8);
+    receiver
+        .append(&live_id, video, 0, start, &digest(start))
+        .unwrap();
+    let copy = GalleryCopy {
+        locator: "content://media/external_primary/images/media/42".into(),
+        sha256: photo.resources[0].sha256.clone(),
+        size: photo.resources[0].size,
+        display_name: None,
+    };
+    receiver.record_gallery_copy(&photo_id, &copy).unwrap();
+    assert_eq!(
+        receiver
+            .gallery_release_bytes(std::slice::from_ref(&photo_id))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        receiver
+            .release_gallery_copy(&photo_id, &copy, true)
+            .unwrap(),
+        0
+    );
+    drop(receiver);
+
+    let mut receiver = Receiver::open(&t.0, 100000).unwrap();
+    let state = receiver.status(&live_id).unwrap();
+    assert!(state.resources[0].complete);
+    assert_eq!(state.resources[1].offset, 8);
+    receiver
+        .append(&live_id, video, 8, end, &digest(end))
+        .unwrap();
+    receiver.commit(&live_id).unwrap();
+    let live_copy = GalleryCopy {
+        locator: "content://media/external_primary/images/media/43".into(),
+        sha256: digest(b"motion copy"),
+        size: 11,
+        display_name: None,
+    };
+    receiver.record_gallery_copy(&live_id, &live_copy).unwrap();
+    let size = motion.resources.iter().map(|r| r.size).sum::<u64>();
+    assert_eq!(
+        receiver
+            .gallery_release_bytes(&[photo_id.clone(), live_id.clone(), live_id.clone()])
+            .unwrap(),
+        size
+    );
+    assert_eq!(
+        receiver
+            .release_gallery_copy(&live_id, &live_copy, true)
+            .unwrap(),
+        size
+    );
+    assert_eq!(receiver.reclaim_unreferenced().unwrap(), 0);
+    for id in [photo_id, live_id] {
+        assert_eq!(
+            receiver.status(&id).unwrap().receipt,
+            ReceiptState::Received
+        );
+    }
+}
+
+#[test]
 fn relay_requires_opt_in_and_matching_delivery_evidence_and_keeps_receipts() {
     use backupduck_store::{catalog::Catalog, retention::GalleryCopy};
     let t = Scratch::new();
