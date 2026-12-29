@@ -91,10 +91,23 @@ internal class PhotosCleanup(private val context: Context) : CleanupAccessStore 
         val delay = CleanupCadence.next(prefs.getLong("interval", CleanupCadence.BASE), gain)
         prefs.edit().putLong("interval", delay).putLong("next", System.currentTimeMillis() + delay).apply()
     }
-    fun trigger(reserve: Long): Long = reserve + (1L shl 30)
-    suspend fun tick(free: Long, reserve: Long) {
-        if (enabled && account.isNotEmpty() && !PhotosProbeService.state.value.running &&
-            (pending || free < trigger(reserve)) && System.currentTimeMillis() >= prefs.getLong("next", 0)) {
+    fun trigger(reserve: Long): Long = reserve.coerceAtMost(Long.MAX_VALUE - (1L shl 30)) + (1L shl 30)
+
+    internal fun due(free: Long, reserve: Long, transferBytes: Long, publicationBytes: Long,
+                     running: Boolean, now: Long, totalBytes: () -> Long): Boolean {
+        if (!enabled || account.isEmpty() || running || now < prefs.getLong("next", 0)) return false
+        if (pending || free < trigger(reserve)) return true
+        // The two operations may run at different times. Neither can use the reserve.
+        val available = free - reserve
+        if (maxOf(transferBytes, publicationBytes) <= available) return false
+        val usable = totalBytes() - reserve
+        fun blocked(bytes: Long) = bytes > available && bytes <= usable
+        return blocked(transferBytes) || blocked(publicationBytes)
+    }
+
+    suspend fun tick(free: Long, reserve: Long, transferBytes: Long, publicationBytes: Long) {
+        if (due(free, reserve, transferBytes, publicationBytes, PhotosProbeService.state.value.running,
+                System.currentTimeMillis()) { DeviceStorage.read(context).totalBytes }) {
             cooldown(if (pending) 60_000 else 5 * 60_000)
             withContext(Dispatchers.Main) { PhotosProbeService.clean() }
         }

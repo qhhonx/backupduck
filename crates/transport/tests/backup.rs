@@ -389,9 +389,19 @@ fn storage_reserve_blocks_new_bytes_but_never_loses_receipts() {
     let (a, bytes) = asset(true);
     receiver.configure_storage(100000, 1 << 60).unwrap();
     assert!(matches!(receiver.register(a.clone()), Err(Error::LowSpace)));
-    assert_eq!(receiver.overview().unwrap()["reserved_bytes"], 0);
+    let rejected = receiver.overview().unwrap();
+    assert_eq!(rejected["reserved_bytes"], 0);
+    assert_eq!(rejected["total"], 0);
+    assert_eq!(
+        rejected["blocked_transfer_bytes"],
+        bytes.iter().map(|b| b.len() as u64).sum::<u64>()
+    );
+    receiver.hold_transfers(true);
+    assert_eq!(receiver.overview().unwrap()["blocked_transfer_bytes"], 0);
+    receiver.hold_transfers(false);
     receiver.configure_storage(1, 0).unwrap();
     assert!(matches!(receiver.register(a.clone()), Err(Error::Capacity)));
+    assert_eq!(receiver.overview().unwrap()["blocked_transfer_bytes"], 0);
     receiver.configure_storage(100000, 0).unwrap();
     let registered = receiver.register(a.clone()).unwrap();
     receiver.configure_storage(100000, 1 << 60).unwrap();

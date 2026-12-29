@@ -39,6 +39,7 @@ class ReceiverService : Service() {
     private val retryStartup = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private var cursor = ""
     private var spaceBlocked = false
+    private var blockedPublicationBytes = 0L
     private val retention = GalleryRetention()
     private val overviewUpdates = Mutex()
     private val cleanup by lazy { PhotosCleanup(this) }
@@ -180,7 +181,11 @@ class ReceiverService : Service() {
                             check(healthy.getBoolean("running")) { "receiver_unavailable" }
                             val space = NativeBridge.request(JSONObject().put("op", "receiver_overview")) as JSONObject
                             if (ReceiverHolds.thermalHeld) ReceiverHolds.sync(this@ReceiverService)
-                            else cleanup.tick(space.getLong("free_bytes"), space.getLong("min_free_bytes"))
+                            else {
+                                cleanup.tick(space.getLong("free_bytes"), space.getLong("min_free_bytes"),
+                                    space.optLong("blocked_transfer_bytes"), blockedPublicationBytes)
+                                blockedPublicationBytes = 0L
+                            }
                             if (!cleanup.held && !ReceiverHolds.thermalHeld) ReceiverState.mediaOperations.withLock {
                                 if (!cleanup.held && !ReceiverHolds.thermalHeld) {
                                     retention.step(this@ReceiverService)
@@ -251,6 +256,8 @@ class ReceiverService : Service() {
             if (overview.getLong("free_bytes") - overview.getLong("min_free_bytes") < needed) {
                 ReceiverState.mutable.update { it.copy(error = "processing_low_space", processingName = null) }
                 if (!spaceBlocked) NativeBridge.request(JSONObject().put("op", "record_event").put("receiver", true).put("code", "processing_low_space"))
+                // Keep this batch's largest shortfall even if a smaller item succeeds.
+                blockedPublicationBytes = maxOf(blockedPublicationBytes, needed)
                 spaceBlocked = true
                 continue
             }

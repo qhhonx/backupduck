@@ -13,7 +13,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 fn now_ms() -> Result<i64> {
@@ -34,12 +34,33 @@ pub struct Publication {
     pub resources: std::collections::BTreeMap<String, PathBuf>,
     pub processing: ProcessingState,
 }
+// Failed manifests roll back, so the database cannot report their space needs.
+// The sender renews this hint with its minute probes. It never reserves bytes.
+struct AdmissionWait {
+    asset_id: String,
+    pending: u64,
+    rejected_at: Instant,
+}
+
+impl AdmissionWait {
+    fn blocked_bytes(&self, free: u64, reserve: u64, now: Instant) -> u64 {
+        if now.saturating_duration_since(self.rejected_at) < Duration::from_secs(180)
+            && free < reserve.saturating_add(self.pending)
+        {
+            self.pending
+        } else {
+            0
+        }
+    }
+}
+
 pub struct Receiver {
     root: PathBuf,
     conn: Connection,
     capacity: u64,
     min_free: u64,
     admission_held: bool,
+    admission_wait: Option<AdmissionWait>,
     progress: std::sync::Arc<progress::ProgressFeed>,
     _lock: File,
 }
@@ -157,6 +178,7 @@ impl Receiver {
             capacity,
             min_free: 0,
             admission_held: false,
+            admission_wait: None,
             progress: std::sync::Arc::default(),
             _lock: lock,
         };
@@ -183,6 +205,9 @@ impl Receiver {
     pub fn configure_storage(&mut self, capacity: u64, min_free: u64) -> Result<()> {
         if capacity == 0 || capacity > i64::MAX as u64 || min_free > i64::MAX as u64 {
             return Err(Error::Invalid("storage limits".into()));
+        }
+        if self.capacity != capacity || self.min_free != min_free {
+            self.admission_wait = None;
         }
         self.capacity = capacity;
         self.min_free = min_free;
@@ -371,8 +396,16 @@ impl Receiver {
             let confirmed: u64 = status.resources.iter().map(|r| r.offset).sum();
             items.push(serde_json::json!({"id":id,"filename":asset.resources[0].filename,"kind":asset.kind,"total_bytes":bytes,"confirmed_bytes":confirmed,"receipt":status.receipt,"processing":status.processing,"originals_released":self.originals_released(&id)?}));
         }
+        let free = fs2::available_space(&self.root)?;
+        let blocked = self
+            .admission_wait
+            .as_ref()
+            .filter(|_| !self.admission_held)
+            .map_or(0, |wait| {
+                wait.blocked_bytes(free, self.min_free, Instant::now())
+            });
         Ok(
-            serde_json::json!({"total":total,"received":received,"published":published,"failed":failed,"waiting":waiting,"reserved_bytes":reserved,"capacity_bytes":self.capacity,"free_bytes":fs2::available_space(&self.root)?,"min_free_bytes":self.min_free,"recent":items}),
+            serde_json::json!({"total":total,"received":received,"published":published,"failed":failed,"waiting":waiting,"reserved_bytes":reserved,"capacity_bytes":self.capacity,"free_bytes":free,"blocked_transfer_bytes":blocked,"min_free_bytes":self.min_free,"recent":items}),
         )
     }
     pub fn register(&mut self, asset: Asset) -> Result<AssetStatus> {
@@ -427,6 +460,11 @@ impl Receiver {
                 )
                 .map_err(db)?;
             if free < self.min_free.saturating_add(pending as u64) {
+                self.admission_wait = Some(AdmissionWait {
+                    asset_id: id,
+                    pending: pending as u64,
+                    rejected_at: Instant::now(),
+                });
                 return Err(Error::LowSpace);
             }
         }
@@ -436,6 +474,13 @@ impl Receiver {
         )
         .map_err(db)?;
         tx.commit().map_err(db)?;
+        if self
+            .admission_wait
+            .as_ref()
+            .is_some_and(|wait| wait.asset_id == id)
+        {
+            self.admission_wait = None;
+        }
         Ok(self.publish_progress(&asset, self.status(&id)?))
     }
     pub fn asset(&self, id: &str) -> Result<Asset> {
@@ -712,5 +757,35 @@ impl Receiver {
             )
             .map_err(db)?;
         Ok(self.publish_progress(&self.asset(id)?, self.status(id)?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blocked_admission_expires_and_clears_at_exact_fit() {
+        let now = Instant::now();
+        let reserve = 1 << 30;
+        let request = AdmissionWait {
+            asset_id: "large".into(),
+            pending: 2395 * 1024 * 1024 + 256 * 1024,
+            rejected_at: now,
+        };
+        let need = reserve + request.pending;
+        assert_eq!(
+            request.blocked_bytes(3086 << 20, reserve, now + Duration::from_secs(65)),
+            request.pending
+        );
+        assert_eq!(
+            request.blocked_bytes(need - 1, reserve, now),
+            request.pending
+        );
+        assert_eq!(request.blocked_bytes(need, reserve, now), 0);
+        assert_eq!(
+            request.blocked_bytes(need - 1, reserve, now + Duration::from_secs(180)),
+            0
+        );
     }
 }
