@@ -59,6 +59,36 @@ import XCTest
       let delivered = jobs.filter { selected.contains($0.asset.source_id) && $0.state == "received" }
       return delivered.count == 12 && Set(delivered.map { $0.asset.source_id }) == selected
     }
+    // Replay stale preparation failures with both an existing receipt and
+    // unsent originals. Each source must be received exactly once.
+    let receiver = try XCTUnwrap(model.pairing?.receiverID)
+    var extra = [String]()
+    try await PHPhotoLibrary.shared().performChanges {
+      extra = photos.prefix(2).compactMap {
+        PHAssetChangeRequest.creationRequestForAsset(from: $0).placeholderForCreatedAsset?.localIdentifier
+      }
+    }
+    XCTAssertEqual(extra.count, 2)
+    let recovery = [try XCTUnwrap(ids.first)] + extra
+    let registrations: [[String: Any]] = recovery.enumerated().map { index, id in
+      ["receiver_id": receiver, "request_id": UUID().uuidString, "source": id,
+       "revision": "obsolete", "captured_at_ms": 1,
+       "error": index == 2 ? "receiver_unavailable" : "source_changed"]
+    }
+    _ = try await Bridge.call(["op": "register_preparations", "registrations": registrations])
+    model.requestPreparation()
+    let expected = selected.union(extra)
+    try await waitUntil {
+      let page = try? await Bridge.call(["op": "pending_sources", "receiver_id": receiver])
+      guard let page, let value = try? JSONSerialization.jsonObject(with: page) as? [String: Any],
+        value["count"] as? Int == 0 else { return false }
+      let rows = try? await Bridge.call(["op": "jobs"])
+      let jobs = rows.flatMap { try? JSONDecoder().decode([BackupJob].self, from: $0) } ?? []
+      let matching = jobs.filter { expected.contains($0.asset.source_id) }
+      return matching.count == expected.count
+        && matching.allSatisfy { $0.state == "received" && $0.asset.revision != "obsolete" }
+        && Set(matching.map { $0.asset.source_id }) == expected
+    }
     let log = try await Bridge.call(["op":"activity_log", "receiver":false])
     let entries = try XCTUnwrap(JSONSerialization.jsonObject(with: log) as? [[String:Any]])
     let times = entries.filter { $0["code"] as? String == "transfer_queued" }.compactMap { $0["ts"] as? Int }.sorted()

@@ -42,6 +42,15 @@ transfer windows of queued and running jobs. A full window or an execution
 hold returns the backlog count without exporting originals. A receipt can
 wake preparation directly. The periodic poll remains a fallback.
 
+Temporary receiver loss during original export uses a timed network retry.
+On the next eligible Apple export, earlier receiver-unavailable waits and
+ordinary photo version conflicts are reconsidered for that receiver. When
+PhotoKit reports a different revision for the same local identifier,
+`refresh_photo_revision` retires the obsolete ordinary request and retains
+the current one in a single transaction. The host checks that revision for
+existing transfers before export. Explicit repeats keep the selected revision.
+The historical snapshot and all prior receipt facts remain unchanged.
+
 Hosts persist access descriptions before core registration and reconcile the
 handoff by stable identity. Independent databases are not a cross-store atomic
 transaction. Replay cannot revive completed work or redirect it to another target.

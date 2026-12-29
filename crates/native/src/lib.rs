@@ -436,10 +436,11 @@ impl SenderHost {
     fn next_export(&self, receiver: &str) -> Result<Value> {
         let sender = self.sender.lock().map_err(lock)?;
         let allowed = sender.can_prepare_original(receiver, now())?;
-        self.maintenance
-            .lock()
-            .map_err(lock)?
-            .pending_page(receiver, u32::from(allowed))
+        let maintenance = self.maintenance.lock().map_err(lock)?;
+        if allowed {
+            maintenance.resume_photo_preparations(receiver)?;
+        }
+        maintenance.pending_page(receiver, u32::from(allowed))
     }
     pub fn set_concurrent_uploads(&self, limit: u32) -> Result<()> {
         self.sender
@@ -741,6 +742,13 @@ enum Command {
     },
     NextExport {
         receiver_id: String,
+    },
+    RefreshPhotoRevision {
+        receiver_id: String,
+        request_id: String,
+        source: String,
+        previous: String,
+        current: String,
     },
     SourceDates {
         receiver_id: String,
@@ -1403,6 +1411,24 @@ fn dispatch(command: Command) -> Result<Value> {
         }
         Command::PendingSources { receiver_id } => sender()?.pending_sources(&receiver_id),
         Command::NextExport { receiver_id } => sender()?.next_export(&receiver_id),
+        Command::RefreshPhotoRevision {
+            receiver_id,
+            request_id,
+            source,
+            previous,
+            current,
+        } => {
+            let host = sender()?;
+            let core = host.sender.lock().map_err(lock)?;
+            if core.execution_blocked(now())? {
+                return Err(Error::Cancelled);
+            }
+            host.maintenance
+                .lock()
+                .map_err(lock)?
+                .refresh_photo_revision(&receiver_id, &request_id, &source, &previous, &current)?;
+            Ok(json!({}))
+        }
         Command::SourceDates { receiver_id, dates } => {
             sender()?
                 .maintenance

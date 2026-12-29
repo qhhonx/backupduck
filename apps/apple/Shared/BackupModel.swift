@@ -995,13 +995,19 @@ enum OriginalPreparationFailure {
       defer { if !retained { try? FileManager.default.removeItem(at: folder) } }
       do {
         let asset = orderedAssets[index]
-        if let revision = preparation?.revision, revision != PhotoLibraryModel.revision(asset) {
-          throw Bridge.Failure(code: "source_changed")
+        let currentRevision = PhotoLibraryModel.revision(asset)
+        if let revision = preparation?.revision, revision != currentRevision {
+          guard preparation?.repeat == false else { throw Bridge.Failure(code: "source_changed") }
+          // Leave the old identity intact. The next pass checks the current
+          // revision against existing transfers before reading any originals.
+          _ = try await Bridge.call(["op": "refresh_photo_revision", "receiver_id": target.receiverID,
+            "request_id": requestID, "source": sourceID, "previous": revision, "current": currentRevision])
+          continue
         }
         // Check the source revision before downloading originals, including
         // manual selection and metadata replay after a historical-scan restart.
         let existingData = try await Bridge.call(["op": "source_states", "receiver_id": target.receiverID,
-          "sources": [[sourceID, PhotoLibraryModel.revision(asset)]]])
+          "sources": [[sourceID, currentRevision]]])
         let existing = try JSONDecoder().decode([String: String].self, from: existingData)
         let rebackupThisSource = preparation?.repeat ?? (rebackupReceived && existing[sourceID] == "received")
         if !rebackupThisSource && Self.shouldSkipSource(existing[sourceID], rebackupReceived: rebackupReceived) {
@@ -1059,10 +1065,7 @@ enum OriginalPreparationFailure {
         }
         let added = try await Bridge.call([
           "op": "enqueue", "receiver_id": target.receiverID, "source_id": asset.localIdentifier,
-          "revision": String(
-            Int64(
-              (asset.modificationDate ?? asset.creationDate ?? Date(timeIntervalSince1970: 0))
-                .timeIntervalSince1970 * 1000)),
+          "revision": currentRevision,
           "kind": live ? "motion" : video ? "video" : "photo", "preparation_id": requestID, "metadata": metadata,
           "resources": resources,
         ])

@@ -15,6 +15,86 @@ pub struct PreparationRegistration {
     pub error: Option<String>,
 }
 impl Maintenance {
+    /// Revisit legacy PhotoKit failures only when the sender permits another
+    /// export. Repeat requests remain bound to the exact revision approved.
+    pub fn resume_photo_preparations(&self, receiver: &str) -> Result<()> {
+        self.conn
+            .execute(
+                "UPDATE pending_sources SET error_code=NULL,retry_at=0
+             WHERE receiver=?1 AND error_code IN ('receiver_unavailable','source_changed')
+               AND (error_code='receiver_unavailable' OR EXISTS (
+                 SELECT 1 FROM source_preparations r
+                 WHERE r.receiver=?1 AND r.request=pending_sources.source
+                   AND r.revision IS NOT NULL AND r.repeating=0 AND r.completed=0))",
+                [receiver],
+            )
+            .map_err(database)?;
+        Ok(())
+    }
+
+    /// PhotoKit can advance the revision between registration and export.
+    /// Retire the obsolete request and hand its queue position to a new one.
+    /// Never retarget an accepted request, rewrite a scan, or infer receipt.
+    pub fn refresh_photo_revision(
+        &self,
+        receiver: &str,
+        request: &str,
+        source: &str,
+        previous: &str,
+        current: &str,
+    ) -> Result<()> {
+        if current == previous || current.is_empty() || current.len() > 256 {
+            return Err(Error::Invalid("photo revision".into()));
+        }
+        let tx = self.conn.unchecked_transaction().map_err(database)?;
+        let changed = tx
+            .execute(
+                "UPDATE source_preparations SET completed=1
+             WHERE receiver=?1 AND request=?2 AND source_ref=?3 AND revision=?4
+               AND completed=0 AND repeating=0 AND EXISTS (
+                 SELECT 1 FROM pending_sources WHERE receiver=?1 AND source=?2)",
+                params![receiver, request, source, previous],
+            )
+            .map_err(database)?;
+        if changed != 1 {
+            return Err(Error::Conflict("photo preparation changed".into()));
+        }
+        let pending: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM source_preparations r JOIN pending_sources p
+               ON p.receiver=r.receiver AND p.source=r.request
+             WHERE r.receiver=?1 AND r.source_ref=?2 AND r.revision=?3
+               AND r.repeating=0 AND r.completed=0)",
+                params![receiver, source, current],
+                |row| row.get(0),
+            )
+            .map_err(database)?;
+        if pending {
+            tx.execute(
+                "DELETE FROM pending_sources WHERE receiver=?1 AND source=?2",
+                params![receiver, request],
+            )
+            .map_err(database)?;
+        } else {
+            let next: String = tx
+                .query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))
+                .map_err(database)?;
+            tx.execute(
+                "INSERT INTO source_preparations(receiver,request,source_ref,revision,repeating)
+                 VALUES(?1,?2,?3,?4,0)",
+                params![receiver, next, source, current],
+            )
+            .map_err(database)?;
+            tx.execute(
+                "UPDATE pending_sources SET source=?3,retry_at=0,error_code=NULL
+                        WHERE receiver=?1 AND source=?2",
+                params![receiver, request, next],
+            )
+            .map_err(database)?;
+        }
+        tx.commit().map_err(database)
+    }
+
     /// Whole-library pending preparation facts, including source-only legacy
     /// intents. A pending export is not evidence of transfer receipt.
     pub fn library_preparation_states(
@@ -263,10 +343,14 @@ impl Maintenance {
             )
             .map_err(database)?;
         } else {
-            let retry_at = if error.is_none() || error == Some("network") {
-                now() + 300
+            // A connectivity change during PhotoKit export is a transient
+            // wait, even if another connectivity check already succeeded.
+            let (retry_at, error) = if error == Some("receiver_unavailable") {
+                (now() + 60, Some("network"))
+            } else if error.is_none() || error == Some("network") {
+                (now() + 300, error)
             } else {
-                0
+                (0, error)
             };
             tx.execute("UPDATE pending_sources SET retry_at=?3,error_code=?4 WHERE receiver=?1 AND source=?2",params![receiver,source,retry_at,error]).map_err(database)?;
         }
@@ -278,6 +362,118 @@ impl Maintenance {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn offline_photo_preparations_recover_without_releasing_permanent_errors() {
+        let root = std::env::temp_dir().join(format!("photo-offline-{}-1", std::process::id()));
+        let m = Maintenance::open(&root).unwrap();
+        let mut other = request("other", "photo", 2);
+        other.receiver_id = "another".into();
+        other.error = Some("receiver_unavailable".into());
+        let mut old = request("old", "photo", 1);
+        old.error = other.error.clone();
+        let mut missing = request("missing", "missing", 3);
+        missing.error = Some("source_unavailable".into());
+        m.register_preparations(&[other, old, missing]).unwrap();
+        m.resume_photo_preparations("target").unwrap();
+        assert_eq!(m.pending("target").unwrap()["sources"], json!(["old"]));
+        assert_eq!(m.pending("another").unwrap()["sources"], json!([]));
+        m.source_result_with_error("target", "old", false, Some("receiver_unavailable"))
+            .unwrap();
+        drop(m);
+        let m = Maintenance::open(&root).unwrap();
+        m.resume_photo_preparations("target").unwrap();
+        assert_eq!(m.pending("target").unwrap()["sources"], json!([]));
+        let retry: i64 = m
+            .conn
+            .query_row(
+                "SELECT retry_at FROM pending_sources WHERE source='old' AND error_code='network'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(retry > now() && retry <= now() + 60);
+        m.conn
+            .execute(
+                "UPDATE pending_sources SET retry_at=0 WHERE source='old'",
+                [],
+            )
+            .unwrap();
+        assert_eq!(m.pending("target").unwrap()["sources"], json!(["old"]));
+        drop(m);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn changed_photo_uses_a_new_identity_without_rewriting_history_or_repeats() {
+        let root = std::env::temp_dir().join(format!("photo-revision-{}-2", std::process::id()));
+        let m = Maintenance::open(&root).unwrap();
+        let mut old = request("old", "photo", 1);
+        old.error = Some("source_changed".into());
+        let mut repeat = request("repeat", "photo", 1);
+        repeat.error = old.error.clone();
+        repeat.repeat = true;
+        m.register_preparation(&old).unwrap();
+        m.register_preparation(&repeat).unwrap();
+        m.conn.execute("INSERT INTO history_members(receiver,source,revision) VALUES('target','photo','1')",[]).unwrap();
+        let cursor: i64 = m
+            .conn
+            .query_row(
+                "SELECT feed_cursor FROM pending_sources WHERE source='old'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        m.resume_photo_preparations("target").unwrap();
+        assert_eq!(m.pending("target").unwrap()["sources"], json!(["old"]));
+        for (target, id, source, rev) in [
+            ("other", "old", "photo", "1"),
+            ("target", "repeat", "photo", "1"),
+            ("target", "old", "wrong", "1"),
+            ("target", "old", "photo", "0"),
+        ] {
+            assert!(m
+                .refresh_photo_revision(target, id, source, rev, "2")
+                .is_err());
+        }
+        m.refresh_photo_revision("target", "old", "photo", "1", "2")
+            .unwrap();
+        drop(m);
+        let m = Maintenance::open(&root).unwrap();
+        assert_eq!(m.register_preparation(&old).unwrap()["queued"], false);
+        let row = &m.pending("target").unwrap()["preparations"][0];
+        assert_eq!(row["revision"], "2");
+        let next = row["request_id"].as_str().unwrap();
+        assert_ne!(next, "old");
+        assert_eq!(
+            m.conn
+                .query_row(
+                    "SELECT feed_cursor FROM pending_sources WHERE source=?1",
+                    [next],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+            cursor
+        );
+        assert_eq!(
+            m.conn
+                .query_row(
+                    "SELECT revision FROM history_members WHERE source='photo'",
+                    [],
+                    |r| r.get::<_, String>(0)
+                )
+                .unwrap(),
+            "1"
+        );
+        let mut other = request("newest", "photo", 2);
+        other.revision = Some("3".into());
+        m.register_preparation(&other).unwrap();
+        m.refresh_photo_revision("target", next, "photo", "2", "3")
+            .unwrap();
+        assert_eq!(m.pending("target").unwrap()["sources"], json!(["newest"]));
+        assert_eq!(m.pending("target").unwrap()["count"], 2);
+        drop(m);
+        std::fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn transient_source_failure_retries_after_existing_backoff_and_survives_restart() {
         let dir =
