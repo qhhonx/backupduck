@@ -5,7 +5,7 @@ use backupduck_core::{BurstMetadata, Error, Result};
 use quick_xml::{events::Event, name::ResolveResult, reader::NsReader};
 use std::{
     fs::{self, File, OpenOptions},
-    io::{Read, Write},
+    io::{Seek, Write},
     path::Path,
 };
 
@@ -190,11 +190,8 @@ pub fn write_heic_motion_with_burst_and_video_mime(
     if video_size < 16 || video_size > u32::MAX as u64 - 256 {
         return Err(unsupported());
     }
-    let mut video_head = [0; 8];
-    video.read_exact(&mut video_head)?;
-    if &video_head[4..] != b"ftyp" {
-        return Err(unsupported());
-    }
+    crate::validate_motion_video(&mut video, video_size, video_mime)?;
+    video.rewind()?;
     let meta = &still[top[1].0..top[1].0 + top[1].1];
     let children = boxes(meta, 12, meta.len())?;
     let child = |typ: &[u8; 4]| -> Result<&[u8]> {
@@ -464,7 +461,6 @@ pub fn write_heic_motion_with_burst_and_video_mime(
         out.write_all(&still[old_payload..])?;
         out.write_all(&mpvd_size.to_be_bytes())?;
         out.write_all(b"mpvd")?;
-        let mut video = File::open(mov)?;
         std::io::copy(&mut video, &mut out)?;
         out.write_all(&footer)?;
         out.sync_all()?;

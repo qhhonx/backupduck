@@ -21,6 +21,12 @@ the Google account, Pixel device, or sending platform caused the failure.
 
 ## Packaging fix
 
+Both HEIC and JPEG writers accept a paired QuickTime movie without a file
+type box when its complete top-level layout is an empty `wide` box followed
+by `mdat` and `moov` with valid sizes and no trailing data. This exception
+only applies to `video/quicktime`. The embedded movie retains all its original
+bytes, including the leading `wide` box.
+
 HEIC packaging now merges the Motion Photo description into the existing primary
 XMP packet, reuses that item's identity and references, and updates its extent.
 Other XMP items, original media payloads and auxiliary-image references remain

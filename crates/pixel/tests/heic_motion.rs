@@ -56,6 +56,41 @@ fn heic_and_mov_payloads_are_preserved() {
     assert!(String::from_utf8_lossy(&fs::read(&mp4_output).unwrap())
         .contains("Item:Mime=\"video/mp4\""));
     assert!(write_heic_motion_with_burst(&still, &video, &output, None).is_err());
+
+    let legacy = [
+        atom(b"wide", b""),
+        atom(b"mdat", b"video"),
+        atom(b"moov", b"metadata"),
+    ]
+    .concat();
+    let legacy_output = root.join("legacy.heic");
+    fs::write(&video, &legacy).unwrap();
+    assert!(write_heic_motion_with_burst_and_video_mime(
+        &still,
+        &video,
+        &legacy_output,
+        None,
+        "video/mp4"
+    )
+    .is_err());
+    assert!(!legacy_output.exists());
+    for invalid in [
+        &legacy[..legacy.len() - 1],
+        &[legacy.as_slice(), b"extra"].concat(),
+    ] {
+        fs::write(&video, invalid).unwrap();
+        assert!(write_heic_motion_with_burst(&still, &video, &legacy_output, None).is_err());
+        assert!(!legacy_output.exists());
+    }
+    fs::write(&video, &legacy).unwrap();
+    write_heic_motion_with_burst(&still, &video, &legacy_output, None).unwrap();
+    let packed = fs::read(legacy_output).unwrap();
+    let start = packed.windows(4).position(|w| w == b"mpvd").unwrap() + 4;
+    assert_eq!(&packed[start..start + legacy.len()], legacy);
+    assert!(packed[..start - 8].ends_with(pixels));
+    assert!(String::from_utf8_lossy(&packed).contains("Item:Mime=\"video/quicktime\""));
+    assert_eq!(fs::read(&still).unwrap(), image);
+    assert_eq!(fs::read(&video).unwrap(), legacy);
     fs::remove_dir_all(root).unwrap();
 }
 
