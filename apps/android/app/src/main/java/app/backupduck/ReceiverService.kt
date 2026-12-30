@@ -183,7 +183,8 @@ class ReceiverService : Service() {
                             if (ReceiverHolds.thermalHeld) ReceiverHolds.sync(this@ReceiverService)
                             else {
                                 cleanup.tick(space.getLong("free_bytes"), space.getLong("min_free_bytes"),
-                                    space.optLong("blocked_transfer_bytes"), blockedPublicationBytes)
+                                    space.optLong("blocked_transfer_bytes"), maxOf(blockedPublicationBytes,
+                                        space.optJSONObject("gallery_priority")?.getLong("bytes") ?: 0L))
                                 blockedPublicationBytes = 0L
                             }
                             if (!cleanup.held && !ReceiverHolds.thermalHeld) ReceiverState.mediaOperations.withLock {
@@ -238,21 +239,30 @@ class ReceiverService : Service() {
             capacityBytes = summary.getLong("capacity_bytes"), recent = recent) }
     }
     private suspend fun publish() {
-        val items = NativeBridge.request(JSONObject().put("op", "publications").put("after", cursor)) as JSONArray
+        val items = NativeBridge.request(JSONObject().put("op", "publications")
+            .put("for_publisher", true).put("after", cursor)) as JSONArray
         if (items.length() == 0) { cursor = ""; return }
         for (index in 0 until items.length()) {
             currentCoroutineContext().ensureActive()
             if (ReceiverHolds.thermalHeld) break
             val item = items.getJSONObject(index)
-            cursor = item.getString("id")
-            if (item.getString("processing") == "failed") continue
+            val id = item.getString("id")
+            if (item.getString("processing") == "failed") {
+                cursor = id
+                continue
+            }
             val overview = NativeBridge.request(JSONObject().put("op", "receiver_overview")) as JSONObject
+            // A video can finish receiving while we are working through an older page.
+            // Keep the ordinary cursor in place while serving it out of order.
+            val priority = overview.optJSONObject("gallery_priority")
+            if (priority != null && priority.getString("id") != id) break
+            if (priority == null) cursor = id
             val resources = item.getJSONObject("asset").getJSONArray("resources")
             var originals = 0L
             for (resource in 0 until resources.length()) originals = Math.addExact(originals, resources.getJSONObject(resource).getLong("size"))
             // Leave room for conversion scratch data and the MediaStore copy.
             val factor = if (item.getJSONObject("asset").getString("kind") == "motion") 3L else 1L
-            val needed = Math.addExact(Math.multiplyExact(originals, factor), 32L shl 20)
+            val needed = priority?.getLong("bytes") ?: Math.addExact(Math.multiplyExact(originals, factor), 32L shl 20)
             if (overview.getLong("free_bytes") - overview.getLong("min_free_bytes") < needed) {
                 ReceiverState.mutable.update { it.copy(error = "processing_low_space", processingName = null) }
                 if (!spaceBlocked) NativeBridge.request(JSONObject().put("op", "record_event").put("receiver", true).put("code", "processing_low_space"))
@@ -270,7 +280,7 @@ class ReceiverService : Service() {
             var failureCode: String? = null
             val success = try {
                 val copy = MediaPublisher.publish(this, item)
-                NativeBridge.request(JSONObject().put("op", "gallery_publication").put("id", cursor).put("copy", copy.json()))
+                NativeBridge.request(JSONObject().put("op", "gallery_publication").put("id", id).put("copy", copy.json()))
                 VideoDurations.get(this).published(scope, this, item.getString("id"), item.getJSONObject("asset").getString("kind"), copy.locator)
                 ReceiptThumbnails.capture(this, item.getString("id"), copy.locator)
                 ReceiverState.mutable.update { it.copy(error = null) }
@@ -281,7 +291,7 @@ class ReceiverService : Service() {
                 ReceiverState.mutable.update { it.copy(error = failureCode) }
                 false
             }
-            if (!success) NativeBridge.request(JSONObject().put("op", "processed").put("id", cursor)
+            if (!success) NativeBridge.request(JSONObject().put("op", "processed").put("id", id)
                 .put("success", false).put("error", failureCode ?: "operation_failed"))
             ReceiverState.mutable.update { it.copy(processingName = null) }
         }

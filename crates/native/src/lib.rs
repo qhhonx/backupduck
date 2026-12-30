@@ -180,6 +180,7 @@ impl ReceiverHost {
         let _ = rustls::crypto::ring::default_provider().install_default();
         fs::create_dir_all(root)?;
         let receiver = Arc::new(Mutex::new(Receiver::open(root.join("store"), capacity)?));
+        receiver.lock().map_err(lock)?.enable_gallery()?;
         let progress = receiver.lock().map_err(lock)?.progress_feed();
         let ident = identity(root, addr)?;
         let mut maintenance = maintenance::Maintenance::open(root)?;
@@ -1067,6 +1068,8 @@ enum Command {
     Publications {
         #[serde(default)]
         after: String,
+        #[serde(default)]
+        for_publisher: bool,
     },
     Processed {
         id: String,
@@ -2270,11 +2273,18 @@ fn dispatch(command: Command) -> Result<Value> {
             let h = HOSTS.lock().map_err(lock)?;
             Ok(json!({"running":h.receiver.as_ref().is_some_and(|r|r.healthy())}))
         }
-        Command::Publications { after } => {
+        Command::Publications {
+            after,
+            for_publisher,
+        } => {
             let h = HOSTS.lock().map_err(lock)?;
             let host = h.receiver.as_ref().ok_or(Error::NotFound)?;
             let r = host.receiver.lock().map_err(lock)?;
-            let items = r.publications(&after, 50)?;
+            let items = if for_publisher {
+                r.publication_batch(&after, 50)?
+            } else {
+                r.publications(&after, 50)?
+            };
             Ok(serde_json::to_value(items)?)
         }
         Command::Processed { id, success, error } => {

@@ -54,7 +54,19 @@ impl AdmissionWait {
     }
 }
 
+// Only the gallery host makes a second physical copy of a received video.
+// Its serial publisher needs one working set, never the sum of all videos.
+const GALLERY_OVERHEAD: u64 = 32 << 20;
+const LARGE_VIDEO: u64 = 1 << 30;
+
+#[derive(serde::Serialize)]
+struct GalleryPriority {
+    id: String,
+    bytes: u64,
+}
+
 pub struct Receiver {
+    gallery_enabled: bool,
     root: PathBuf,
     conn: Connection,
     capacity: u64,
@@ -173,6 +185,7 @@ impl Receiver {
             CREATE TRIGGER IF NOT EXISTS history_sender_insert AFTER INSERT ON asset_senders BEGIN UPDATE receiver_history_revision SET revision=revision+1; END;
             CREATE TRIGGER IF NOT EXISTS history_sender_delete AFTER DELETE ON asset_senders BEGIN UPDATE receiver_history_revision SET revision=revision+1; END;") .map_err(db)?;
         let mut receiver = Self {
+            gallery_enabled: false,
             root,
             conn,
             capacity,
@@ -221,16 +234,76 @@ impl Receiver {
         }
         Ok(())
     }
+    pub fn enable_gallery(&mut self) -> Result<()> {
+        // Keep the index tied to receipt, retry and publication transactions.
+        // It also covers videos received before a restart or an upgrade.
+        self.conn
+            .execute_batch(
+                "CREATE INDEX IF NOT EXISTS gallery_waiting_video ON assets(
+               json_extract(manifest,'$.resources[0].size') DESC, id)
+             WHERE received=1 AND originals_released=0
+               AND processing IN ('not_requested','pending')
+               AND json_extract(manifest,'$.kind')='video';",
+            )
+            .map_err(db)?;
+        self.gallery_enabled = true;
+        Ok(())
+    }
+
+    fn gallery_priority(&self) -> Result<Option<GalleryPriority>> {
+        if !self.gallery_enabled {
+            return Ok(None);
+        }
+        // Do not block the queue for a video whose original and copy together
+        // cannot fit even on an otherwise empty device.
+        let largest = self
+            .capacity
+            .saturating_sub(self.min_free)
+            .saturating_sub(GALLERY_OVERHEAD)
+            / 2;
+        self.conn
+            .query_row(
+                "SELECT id, json_extract(manifest,'$.resources[0].size') FROM assets
+             WHERE received=1 AND originals_released=0
+               AND processing IN ('not_requested','pending')
+               AND json_extract(manifest,'$.kind')='video'
+               AND json_extract(manifest,'$.resources[0].size') BETWEEN ?1 AND ?2
+             ORDER BY json_extract(manifest,'$.resources[0].size') DESC, id LIMIT 1",
+                params![LARGE_VIDEO as i64, largest as i64],
+                |row| {
+                    Ok(GalleryPriority {
+                        id: row.get(0)?,
+                        bytes: row.get::<_, i64>(1)? as u64 + GALLERY_OVERHEAD,
+                    })
+                },
+            )
+            .optional()
+            .map_err(db)
+    }
+
+    /// Only the serial publisher can bypass pagination. History and metadata
+    /// lookups must still see the exact page they requested.
+    pub fn publication_batch(&self, after: &str, limit: u32) -> Result<Vec<Publication>> {
+        if let Some(priority) = self.gallery_priority()? {
+            return self.publication_items(vec![priority.id]);
+        }
+        self.publications(after, limit)
+    }
+
     /// Local host-only publication view, never exposed by the network router.
     pub fn publications(&self, after: &str, limit: u32) -> Result<Vec<Publication>> {
         let mut stmt = self.conn.prepare("SELECT id FROM assets WHERE received=1 AND originals_released=0 AND processing!='complete' AND id>?1 ORDER BY id LIMIT ?2").map_err(db)?;
-        let ids = stmt
+        let page = stmt
             .query_map(params![after, limit.clamp(1, 100)], |r| {
                 r.get::<_, String>(0)
             })
             .map_err(db)?
             .collect::<std::result::Result<Vec<_>, _>>()
             .map_err(db)?;
+        self.publication_items(page)
+    }
+
+    fn publication_items(&self, ids: Vec<String>) -> Result<Vec<Publication>> {
         ids.into_iter()
             .map(|id| {
                 let asset = self.asset(&id)?;
@@ -405,7 +478,7 @@ impl Receiver {
                 wait.blocked_bytes(free, self.min_free, Instant::now())
             });
         Ok(
-            serde_json::json!({"total":total,"received":received,"published":published,"failed":failed,"waiting":waiting,"reserved_bytes":reserved,"capacity_bytes":self.capacity,"free_bytes":free,"blocked_transfer_bytes":blocked,"min_free_bytes":self.min_free,"recent":items}),
+            serde_json::json!({"gallery_priority":self.gallery_priority()?,"total":total,"received":received,"published":published,"failed":failed,"waiting":waiting,"reserved_bytes":reserved,"capacity_bytes":self.capacity,"free_bytes":free,"blocked_transfer_bytes":blocked,"min_free_bytes":self.min_free,"recent":items}),
         )
     }
     pub fn register(&mut self, asset: Asset) -> Result<AssetStatus> {
@@ -421,6 +494,12 @@ impl Receiver {
         } else {
             None
         };
+        self.admit(asset, id, free)
+    }
+
+    fn admit(&mut self, asset: Asset, id: String, free: Option<u64>) -> Result<AssetStatus> {
+        let priority = self.gallery_priority()?;
+        let mut new_bytes = false;
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -440,6 +519,7 @@ impl Receiver {
                     return Err(Error::Conflict("digest has a different size".into()));
                 }
             } else {
+                new_bytes = true;
                 reserved = reserved.checked_add(r.size as i64).ok_or(Error::Capacity)?;
                 if reserved > self.capacity as i64 {
                     return Err(Error::Capacity);
@@ -459,12 +539,18 @@ impl Receiver {
                     |r| r.get(0),
                 )
                 .map_err(db)?;
-            if free < self.min_free.saturating_add(pending as u64) {
+            let required = self.min_free.saturating_add(pending as u64);
+            if free < required {
                 self.admission_wait = Some(AdmissionWait {
                     asset_id: id,
                     pending: pending as u64,
                     rejected_at: Instant::now(),
                 });
+                return Err(Error::LowSpace);
+            }
+            // A reservation-only refusal is not a new cleanup request. The
+            // publisher reports its own shortfall, even between sender probes.
+            if new_bytes && priority.is_some_and(|p| free < required.saturating_add(p.bytes)) {
                 return Err(Error::LowSpace);
             }
         }
@@ -787,5 +873,110 @@ mod tests {
             request.blocked_bytes(need - 1, reserve, now + Duration::from_secs(180)),
             0
         );
+    }
+    fn sample(kind: AssetKind, size: u64, key: &str) -> Asset {
+        let video = kind == AssetKind::Video;
+        Asset {
+            version: PROTOCOL_VERSION,
+            source_id: key.into(),
+            revision: "1".into(),
+            kind,
+            metadata: Default::default(),
+            resources: vec![Resource {
+                role: if video {
+                    ResourceRole::Video
+                } else {
+                    ResourceRole::Photo
+                },
+                filename: if video { "fixture.mp4" } else { "fixture.jpg" }.into(),
+                media_type: if video { "video/mp4" } else { "image/jpeg" }.into(),
+                size,
+                sha256: digest(key.as_bytes()),
+            }],
+        }
+    }
+
+    // Model already-verified receipts with sparse files, without writing gigabytes.
+    fn seed_video(receiver: &Receiver, size: u64, key: &str) -> Asset {
+        let video = sample(AssetKind::Video, size, key);
+        let hash = &video.resources[0].sha256;
+        File::create(receiver.paths(hash).1)
+            .unwrap()
+            .set_len(size)
+            .unwrap();
+        receiver
+            .conn
+            .execute(
+                "INSERT INTO blobs(hash,size,ready) VALUES(?1,?2,1)",
+                params![hash, size as i64],
+            )
+            .unwrap();
+        receiver
+            .conn
+            .execute(
+                "INSERT INTO assets(id,manifest,received) VALUES(?1,?2,1)",
+                params![video.id().unwrap(), serde_json::to_string(&video).unwrap()],
+            )
+            .unwrap();
+        video
+    }
+
+    #[test]
+    fn gallery_preserves_one_copy_across_restart_until_outcome() {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "gallery-reserve-{}-{}-{}",
+            std::process::id(),
+            now_ms().unwrap(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let capacity = 16_u64 << 30;
+        let reserve = 1_u64 << 30;
+        let size = 2_511_602_280;
+        let mut r = Receiver::open(&root, capacity).unwrap();
+        let video = seed_video(&r, size, "large");
+        let id = video.id().unwrap();
+        let next = seed_video(&r, LARGE_VIDEO, "next").id().unwrap();
+        seed_video(&r, LARGE_VIDEO - 1, "small");
+        seed_video(&r, capacity / 2, "impossible");
+        let active = sample(AssetKind::Photo, 40, "partial");
+        let active_id = r.register(active.clone()).unwrap().asset_id;
+        assert!(r.gallery_priority().unwrap().is_none());
+        drop(r);
+        let mut r = Receiver::open(&root, capacity).unwrap();
+        r.configure_storage(capacity, reserve).unwrap();
+        r.enable_gallery().unwrap();
+        let priority = r.overview().unwrap()["gallery_priority"].clone();
+        assert_eq!(priority["id"], id);
+        assert_eq!(priority["bytes"], size + (32 << 20));
+        assert!(r.publications("zz", 1).unwrap().is_empty());
+        assert_eq!(r.publication_batch("zz", 1).unwrap()[0].id, id);
+        assert_eq!(r.register(video).unwrap().receipt, ReceiptState::Received);
+        r.admit(active, active_id, Some(reserve + 40)).unwrap();
+        let small = sample(AssetKind::Photo, 100, "new");
+        let small_id = small.id().unwrap();
+        let needed = reserve + size + GALLERY_OVERHEAD + 40 + 100;
+        assert!(matches!(
+            r.admit(small.clone(), small_id.clone(), Some(needed - 1)),
+            Err(Error::LowSpace)
+        ));
+        assert!(r.admission_wait.is_none());
+        assert!(matches!(r.asset(&small_id), Err(Error::NotFound)));
+        r.admit(small, small_id, Some(needed)).unwrap();
+        r.set_processing(&id, ProcessingState::Pending).unwrap();
+        r.set_processing(&id, ProcessingState::Failed).unwrap();
+        assert_eq!(r.gallery_priority().unwrap().unwrap().id, next);
+        r.retry_processing_item(Some(&id)).unwrap();
+        assert_eq!(r.gallery_priority().unwrap().unwrap().id, id);
+        for item in [&id, &next] {
+            r.set_processing(item, ProcessingState::Pending).unwrap();
+            r.set_processing(item, ProcessingState::Complete).unwrap();
+        }
+        assert!(r.gallery_priority().unwrap().is_none());
+        let last = sample(AssetKind::Photo, 100, "after");
+        r.admit(last.clone(), last.id().unwrap(), Some(reserve + 240))
+            .unwrap();
+        drop(r);
+        fs::remove_dir_all(root).unwrap();
     }
 }
