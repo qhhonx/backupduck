@@ -36,7 +36,7 @@ test('the bilingual tour uses local screens and waits for user interaction', () 
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /<dialog aria-labelledby="demo-title">/);
   assert.match(html, /class="tour".*data-en="App tour">查看演示/);
-  assert.doesNotMatch(html, /autoplay|icon[.]png|demo-(en|zh)-v1/);
+  assert.doesNotMatch(html, /autoplay|demo-(en|zh)-v1/);
   const localMedia = [...html.matchAll(/(?:src|srcset|data-path)="(media[\/][^"]+)"/g)];
   assert.ok(localMedia.length >= 15);
   for (const [, asset] of localMedia) assert.ok(existsSync(new URL('../' + asset, import.meta.url)), asset);

@@ -1,9 +1,10 @@
 # Website
 
 Visitors should be able to identify the required devices, see how a picture
-moves between them and choose the right installer. The name is a wordmark.
-Use photography and the outline of stacked prints for the website. The
-native application icon belongs to the applications.
+moves between them and choose the right installer. Pair the localized name
+with the application icon in the header and footer. Use the same icon for
+browser tabs on all pages. The photographic cover stays independent of the
+brand mark.
 
 ## Reading order
 
