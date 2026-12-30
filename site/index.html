@@ -1,1050 +1,189 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>BackupDuck — Photo backup to Pixel</title>
-    <meta
-      name="description"
-      content="Back up photos and videos over Wi-Fi from iPhone or Mac to Android and Pixel. Photo libraries, Mac folders, external drives and SD cards. Free for noncommercial use."
-    />
-    <meta name="theme-color" content="#ffffff" />
-    <meta
-      property="og:title"
-      content="BackupDuck — Photo backup to Pixel"
-    />
-    <meta
-      property="og:description"
-      content="Wi-Fi photo backup from iPhone and Mac to your Pixel. From your photo library, or folders, external drives and SD cards on Mac."
-    />
-    <meta
-      property="og:image"
-      content="https://backupduck.app/icon.png"
-    />
-    <link rel="canonical" href="https://backupduck.app/" />
-    <link rel="icon" href="/icon.png" />
-    <link rel="stylesheet" href="/style.css" />
-    <script type="module" src="/app.js"></script>
-  </head>
-  <body>
-    <header>
-      <div class="nav wrap">
-        <a class="brand" href="#"
-          ><img src="/icon.png" width="38" height="38" alt="" /><span data-i18n="brand_name">BackupDuck</span></a
-        >
-        <nav aria-label="Main navigation">
-          <a href="#features"
-            ><span data-i18n="nav_features">Why BackupDuck</span></a
-          ><a href="#how"><span data-i18n="nav_how">How it works</span></a
-          ><a href="https://github.com/qhhonx/backupduck">GitHub ↗</a
-          ><button id="language" aria-label="Change language">中文</button
-          ><a class="button small" href="#download"
-            ><span data-i18n="nav_download">Download</span></a
-          >
-        </nav>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="用备份鸭将 iPhone 和 Mac 上的照片、实况照片与视频直接传到 Pixel，按需开启 Google 相册备份。">
+  <title>备份鸭 BackupDuck — 从 iPhone 和 Mac 备份到 Pixel</title>
+  <link rel="canonical" href="https://backupduck.app/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://backupduck.app/">
+  <meta property="og:title" content="BackupDuck · 备份鸭">
+  <meta property="og:description" content="Back up photos, Live Photos and videos from iPhone or Mac directly to your Pixel.">
+  <meta property="og:image" content="https://backupduck.app/media/alps.webp">
+  <link rel="icon" href="media/photos.svg">
+  <link rel="stylesheet" href="style.css?v=e10e5461a5">
+  <script defer src="app.js?v=7c32b26b25"></script>
+</head>
+<body>
+<svg aria-hidden="true" class="definitions" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="prints" viewBox="0 0 36 36">
+    <path d="M5 25 2 10Q1.5 7 4.5 6.4l19-4Q27 2 27.6 5.5" stroke-width="2.5"/>
+    <rect x="8" y="9" width="26" height="23" rx="5" stroke-width="2.5"/>
+    <circle cx="16" cy="16.7" r="2.6" stroke="none" fill="currentColor"/>
+    <path d="m9 27 6-5 4 3 7-7 7 7" stroke-width="2.5"/>
+  </symbol>
+  <symbol id="world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.6" ry="10"/><path d="M2 12h20"/></symbol>
+  <symbol id="get" viewBox="0 0 24 24"><path d="M12 2.8v12m-5-5 5 5 5-5M3 15.5V19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3.5"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+  <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+  <symbol id="phone" viewBox="0 0 24 24"><rect x="5" y="1.5" width="14" height="21" rx="3"/><path d="M10 4.5h4m-3 15h2"/></symbol>
+  <symbol id="laptop" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M1 20h22"/></symbol>
+  <symbol id="android" viewBox="0 0 24 24"><path d="m5 4 2.5 4m11.5-4-2.5 4M1 18a11 11 0 0 1 22 0Z"/><path stroke-width="2.6" d="M7 13.4h.1m9.8 0h.1"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+</svg>
+<main>
+<section class="cover" id="top">
+  <div class="landscapes" aria-hidden="true">
+    <picture><source media="(max-width:760px) and (orientation:portrait)" srcset="media/alps-tall.webp"><img class="current" src="media/alps.webp" fetchpriority="high" alt=""></picture>
+    <img data-path="media/coast.webp" alt="">
+    <img data-path="media/kyoto.webp" alt="">
+  </div>
+  <header class="bar frame">
+    <a class="brand" href="#top"><svg><use href="#prints"/></svg><span data-en="BackupDuck">备份鸭</span></a>
+    <nav id="navigation">
+      <a href="#features" data-en="Features">功能亮点</a>
+      <a href="#how" data-en="How it works">使用方法</a>
+      <a href="#questions" data-en="FAQ">常见问题</a>
+    </nav>
+    <div class="tools">
+      <button id="language" class="script" aria-label="Switch to English"><svg><use href="#world"/></svg><span data-en="中文">EN</span></button>
+      <a class="compact" href="#download"><span data-en="Download">下载</span><svg><use href="#get"/></svg></a>
+      <button class="menu script" aria-expanded="false" aria-controls="navigation" aria-label="导航" data-label="Navigation"><i></i><i></i></button>
+    </div>
+  </header>
+  <div class="lead frame">
+    <h1><span data-en="One old Pixel.">一台旧 Pixel，</span><span data-en="Endless memories.">给回忆无限空间。</span></h1>
+    <p class="intro"><span data-en="Send photos, Live Photos and videos from iPhone or Mac straight to your Pixel in full quality.">iPhone 和 Mac 上的原图、实况照片与视频，</span><br><span data-en="Let Google Photos handle cloud backup.">直传到 Pixel，再由 Google 相册备份。</span></p>
+    <div class="actions">
+      <a class="primary" href="#download"><svg><use href="#get"/></svg><span data-en="Download">下载备份鸭</span></a>
+      <a href="#demo" class="tour"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.75"/><path d="M10 8.2 16 12l-6 3.8Z" fill="currentColor"/></svg><span data-en="App tour">查看演示</span></a>
+    </div>
+    <a href="#benefits" class="condition">
+      <span>
+        <span data-en="Free unlimited backups at Original quality on the first Pixel or with Storage saver on Pixel 2–5.">初代 Pixel 原始画质、Pixel 2 至 5 省空间模式均免费不限量。</span>
+        <span data-en="Pixel 5a and later use account storage.">从 Pixel 5a 起，备份会占用 Google 账号空间。</span>
+      </span>
+      <svg><use href="#arrow"/></svg>
+    </a>
+  </div>
+  <div class="rail frame script">
+    <a class="discover" href="#features"><svg><use href="#arrow"/></svg><span data-en="Explore">向下探索</span></a>
+    <div class="album" role="group" aria-label="切换封面照片" data-label="Choose a cover photo">
+      <button aria-pressed="true" aria-label="山间日出" data-label="Alpine sunrise"><img src="media/alps-small.webp" alt=""></button>
+      <button aria-pressed="false" aria-label="海上冲浪" data-label="Pacific surf"><img src="media/coast-small.webp" alt=""></button>
+      <button aria-pressed="false" aria-label="雨夜漫步" data-label="Evening rain"><img src="media/kyoto-small.webp" alt=""></button>
+    </div>
+  </div>
+</section>
+<section id="features" class="wrap block">
+  <p class="kicker" data-en="Inside BackupDuck">功能亮点</p>
+  <h2 data-en="From your library to your Pixel.">从图库到 Pixel。</h2>
+  <div class="showcase" id="demo">
+    <div class="exhibit">
+      <div class="slide current"><img class="handset" loading="lazy" src="media/library-zh.webp" data-src="media/library-en.webp" alt="iPhone 照片图库" data-alt="iPhone photo library"></div>
+      <div class="slide"><img class="handset" loading="lazy" src="media/hub-zh.webp" data-src="media/hub-en.webp" alt="iPhone 自动备份进度" data-alt="Backup progress on iPhone"></div>
+      <div class="slide"><img class="desktop" loading="lazy" src="media/mac-torii.webp" data-src="media/mac-torii-en-US.webp" alt="Mac 上的照片详情" data-alt="Photo viewer on Mac"></div>
+      <div class="slide pair">
+        <img class="handset" loading="lazy" src="media/iphone-torii-info.webp" data-src="media/iphone-torii-en-US.webp" alt="iPhone 中的照片备份记录" data-alt="Backup details on iPhone">
+        <img class="handset" loading="lazy" src="media/pixel-torii.webp" alt="Pixel 本地相册里的同一张照片" data-alt="The same image in the Pixel gallery">
       </div>
-    </header>
-    <main>
-      <section class="hero wrap">
-        <div class="pill">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path
-              d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"
-            />
-            <circle cx="12" cy="19" r=".8" /></svg
-          ><span data-i18n="hero_badge">A little Wi-Fi. A whole library.</span>
-        </div>
-        <h1 data-i18n="hero_title">
-          Your photos.<br /><em>Beyond one device.</em>
-        </h1>
-        <p data-i18n="hero_description" class="lead">
-          From iPhone or Mac to your Pixel, wirelessly.<br />Back up your photo
-          library, or photos and videos in folders on Mac.
-        </p>
-        <div class="hero-actions">
-          <a class="button" href="#download"
-            ><span data-i18n="hero_download">Get BackupDuck</span
-            ><svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 12h16m-6-6 6 6-6 6" /></svg></a
-          ><a class="text-link" href="#demo"
-            ><span data-i18n="hero_how">See how it works</span> ↗</a
-          >
-        </div>
-        <p data-i18n="hero_note" class="hero-note">
-          Free for noncommercial use · No account · No cable
-        </p>
-        <figure class="showcase">
-          <div class="showcase-glow"></div>
-          <div class="desktop">
-            <div class="window-bar">
-              <div class="traffic"><i></i><i></i><i></i></div>
-              <span>BackupDuck</span
-              ><svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path
-                  d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"
-                />
-                <circle cx="12" cy="19" r=".8" />
-              </svg>
-            </div>
-            <div class="desktop-body">
-              <aside>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="3" y="3" width="18" height="18" rx="4" />
-                  <circle cx="8" cy="8" r="1.5" />
-                  <path d="m3 17 6-6 4 4 3-3 5 5" /></svg
-                ><svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 3M18 18A8 8 0 0 1 5 15"
-                  /></svg
-                ><svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="6" y="2" width="12" height="20" rx="3" />
-                  <path d="M10 18h4" />
-                </svg>
-              </aside>
-              <div class="desktop-gallery">
-                <div class="mock-heading">
-                  <span data-i18n="mock_library">Your library</span
-                  ><small data-i18n="mock_today">Today</small>
-                </div>
-                <div class="photo-grid">
-                  <div class="photo p0"></div>
-                  <div class="photo p1"></div>
-                  <div class="photo p2"></div>
-                  <div class="photo p3"></div>
-                  <div class="photo p4"></div>
-                  <div class="photo p5"></div>
-                </div>
-                <div class="mock-bottom">
-                  <span class="dot"></span
-                  ><span data-i18n="mock_backup">New memories, backed up.</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="floating-photo">
-            <div class="photo p4"></div>
-            <span
-              ><svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="8" />
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 1v1M12 22v1M1 12h1m20 0h1" />
-              </svg>
-              LIVE</span
-            >
-          </div>
-          <div class="wireless-badge">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path
-                d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"
-              />
-              <circle cx="12" cy="19" r=".8" /></svg
-            ><span>Wi-Fi</span>
-            <div class="dots"><i></i><i></i><i></i></div>
-          </div>
-          <div class="phone">
-            <div class="phone-top">
-              <span>9:41</span><i></i
-              ><svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path
-                  d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"
-                />
-                <circle cx="12" cy="19" r=".8" />
-              </svg>
-            </div>
-            <div class="phone-content">
-              <div class="phone-brand">
-                <img src="/icon.png" width="28" height="28" alt="" />BackupDuck
-              </div>
-              <div class="receiver-pill">
-                <span class="dot"></span
-                ><span data-i18n="mock_receiver">Ready to receive</span>
-              </div>
-              <h3 data-i18n="mock_moments">All those little moments.</h3>
-              <div class="phone-grid">
-                <div class="photo p0"></div>
-                <div class="photo p1"></div>
-                <div class="photo p4"></div>
-                <div class="photo p3"></div>
-                <div class="photo p2"></div>
-                <div class="photo p5"></div>
-              </div>
-              <div class="received-toast">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m5 12 4 4L19 6" />
-                </svg>
-                <div>
-                  <strong data-i18n="mock_received">Originals received</strong
-                  ><small data-i18n="mock_saved">Saved to your gallery</small>
-                </div>
-              </div>
-            </div>
-            <div class="home-indicator"></div>
-          </div>
-          <div class="device-caption from">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="3" y="3" width="18" height="13" rx="2" />
-              <path d="M8 21h8m-4-5v5" />
-            </svg>
-            iPhone / Mac
-          </div>
-          <div class="device-caption to">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="6" y="2" width="12" height="20" rx="3" />
-              <path d="M10 18h4" />
-            </svg>
-            Android / Pixel
-          </div>
-          <figcaption>
-            <span data-i18n="mock_disclaimer"
-              >An illustration of the transfer experience.</span
-            >
-          </figcaption>
-        </figure>
-      </section>
-      <div class="trust wrap">
-        <span
-          ><svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path
-              d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"
-            />
-            <circle cx="12" cy="19" r=".8" /></svg
-          ><span data-i18n="trust_wifi">Direct over Wi-Fi</span></span
-        ><span
-          ><svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <rect x="3" y="3" width="18" height="18" rx="4" />
-            <circle cx="8" cy="8" r="1.5" />
-            <path d="m3 17 6-6 4 4 3-3 5 5" /></svg
-          ><span data-i18n="trust_original">Original quality</span></span
-        ><span
-          ><svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="8" />
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 1v1M12 22v1M1 12h1m20 0h1" /></svg
-          ><span data-i18n="trust_motion">Live Photos & bursts</span></span
-        ><span
-          ><svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <rect x="5" y="10" width="14" height="11" rx="3" />
-            <path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg
-          ><span data-i18n="trust_private">Encrypted & private</span></span
-        >
-      </div>
-      <section class="section wrap" id="features">
-        <div class="section-heading centered">
-          <p data-i18n="features_kicker" class="kicker">
-            LESS MANAGING. MORE LIVING.
-          </p>
-          <h2 data-i18n="features_title">
-            Keep making memories.<br />We’ll help you keep a copy.
-          </h2>
-        </div>
-        <div class="bento">
-          <article class="feature automatic">
-            <div class="feature-copy">
-              <div class="feature-icon">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 3M18 18A8 8 0 0 1 5 15"
-                  />
-                </svg>
-              </div>
-              <h3 data-i18n="auto_title">Today’s photos. Tomorrow’s too.</h3>
-              <p data-i18n="auto_body">
-                Back up new photos as your library grows. Bring your existing
-                library along whenever you’re ready.
-              </p>
-            </div>
-            <div class="timeline">
-              <div>
-                <div class="photo p0"></div>
-                <span data-i18n="auto_old">Your existing library</span
-                ><span class="check"
-                  ><svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m5 12 4 4L19 6" /></svg
-                ></span>
-              </div>
-              <div>
-                <div class="photo p4"></div>
-                <span data-i18n="auto_new">A new favorite</span
-                ><span class="check"
-                  ><svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m5 12 4 4L19 6" /></svg
-                ></span>
-              </div>
-              <div>
-                <div class="photo p1"></div>
-                <span data-i18n="auto_next">And whatever comes next</span
-                ><span class="pulse-dot"></span>
-              </div>
-            </div>
-          </article>
-          <article class="feature motion">
-            <div class="feature-copy">
-              <div class="feature-icon">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="8" />
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 1v1M12 22v1M1 12h1m20 0h1" />
-                </svg>
-              </div>
-              <h3 data-i18n="motion_title">More than a still photo.</h3>
-              <p data-i18n="motion_body">
-                Original photos, videos, Live Photos and bursts. Supported Live
-                Photos become motion photos on Pixel, with both original parts
-                preserved during transfer.
-              </p>
-            </div>
-            <div class="motion-art">
-              <div class="photo p4"></div>
-              <span
-                ><svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="8" />
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 1v1M12 22v1M1 12h1m20 0h1" />
-                </svg>
-                LIVE</span
-              >
-              <div class="motion-scrub"><i></i></div>
-            </div>
-          </article>
-          <article class="feature folders">
-            <div class="feature-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"
-                aria-hidden="true">
-                <path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
-              </svg>
-            </div>
-            <h3 data-i18n="folders_title">Your camera card. Your folders. One backup.</h3>
-            <p data-i18n="folders_body">
-              On Mac, add a folder from your computer, an external drive or an SD
-              card. Include subfolders and automatically back up new and changed
-              photos and videos. Your source files stay untouched.
-            </p>
-            <p data-i18n="folders_guide">
-              <a class="text-link" href="https://github.com/qhhonx/backupduck/blob/main/docs/folder-backup.md">Folder backup guide ↗</a>
-            </p>
-          </article>
-          <article class="feature quiet">
-            <div class="feature-icon">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z" />
-              </svg>
-            </div>
-            <h3 data-i18n="background_title">A backup that fits your day.</h3>
-            <p data-i18n="background_body">
-              Background uploads on iPhone. A running Mac for bigger libraries.
-              Interrupted transfers resume without starting over.
-            </p>
-            <small data-i18n="background_note"
-              >iOS decides when background preparation runs; continuous
-              locked-screen backup is not guaranteed.</small
-            >
-          </article>
-          <article class="feature private">
-            <div class="feature-icon">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="5" y="10" width="14" height="11" rx="3" />
-                <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-              </svg>
-            </div>
-            <h3 data-i18n="private_title">Your devices. Your originals.</h3>
-            <p data-i18n="private_body">
-              Pair by QR code. Transfer on your local network with encryption.
-              No BackupDuck account or cloud storage in between.
-            </p>
-            <div class="private-route">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="6" y="2" width="12" height="20" rx="3" />
-                <path d="M10 18h4" /></svg
-              ><span>••••••••</span
-              ><svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="5" y="10" width="14" height="11" rx="3" />
-                <path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg
-              ><span>••••••••</span
-              ><svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="6" y="2" width="12" height="20" rx="3" />
-                <path d="M10 18h4" />
-              </svg>
-            </div>
-          </article>
-        </div>
-      </section>
-      <section class="pixel-section">
-        <div class="wrap pixel-layout">
-          <div>
-            <p data-i18n="pixel_kicker" class="kicker">
-              A SECOND LIFE FOR YOUR PIXEL
-            </p>
-            <h2 data-i18n="pixel_title">
-              An iPhone library.<br />A Pixel possibility.
-            </h2>
-            <p data-i18n="pixel_body" class="section-copy">
-              Let your Pixel receive the photos you take on iPhone. Then let
-              Google Photos back them up to the cloud—with the storage benefits
-              available on your model.
-            </p>
-            <a
-              class="text-link"
-              href="https://support.google.com/photos/answer/6220791?co=GENIE.Platform%3DAndroid&hl=en"
-              target="_blank"
-              rel="noreferrer"
-              ><span data-i18n="pixel_policy"
-                >Check Google’s Pixel storage policy</span
-              >
-              ↗</a
-            >
-          </div>
-          <div class="pixel-benefit">
-            <span class="infinity">∞</span>
-            <h3 data-i18n="pixel_unlimited">
-              Unlimited memories.<br />With an eligible Pixel.
-            </h3>
-            <div class="benefit-row">
-              <strong>Pixel / Pixel XL</strong
-              ><span data-i18n="pixel_first"
-                >1st generation · Unlimited original-quality storage</span
-              >
-            </div>
-            <div class="benefit-row">
-              <strong>Pixel 2–5</strong
-              ><span data-i18n="pixel_other"
-                >Storage saver benefits vary by model</span
-              >
-            </div>
-            <small data-i18n="pixel_note"
-              >Google Photos performs the cloud backup separately. Device
-              receipt is not cloud confirmation. Benefits follow Google’s terms;
-              newer Pixels do not share the same offer.</small
-            >
-          </div>
-        </div>
-      </section>
-      <section class="section wrap demo" id="demo" aria-labelledby="demo-title">
-        <div class="demo-copy">
-          <span class="kicker" data-i18n="demo_kicker">IPHONE → PIXEL · 42 SECONDS</span>
-          <h2 id="demo-title" data-i18n="demo_title">See your memories<br />make the move.</h2>
-          <p class="section-copy" data-i18n="demo_body">Pair over Wi-Fi. Bring your library. Keep new photos coming. See how BackupDuck gives your memories another home.</p>
-          <ul class="demo-highlights">
-            <li data-i18n="demo_direct">Direct to your Pixel, without a Mac relay.</li>
-            <li data-i18n="demo_motion">Photos, videos, Live Photos and bursts.</li>
-            <li data-i18n="demo_new">Your existing library and new memories.</li>
-          </ul>
-          <a class="text-link" href="#download"><span data-i18n="demo_download">Find your version</span> ↗</a>
-          <p class="demo-note" data-i18n="demo_note">Illustrated workflow with sample photos; visual details may differ from the current native apps. Google Photos handles cloud backup on Pixel. iOS schedules background uploads. iOS is available through TestFlight; you can also build with Xcode.</p>
-        </div>
-        <figure class="demo-player">
-          <video id="product-demo" controls playsinline preload="none" width="1080" height="1920" poster="/media/demo-en-v1.jpg" aria-label="BackupDuck product demo">
-            <span data-i18n="demo_fallback">Your browser does not support embedded video.</span>
-          </video>
-          <figcaption data-i18n="demo_caption">42 seconds · Pre-rebrand interface · Sample demonstration</figcaption>
-        </figure>
-      </section>
-      <section class="section wrap how" id="how">
-        <div class="section-heading centered">
-          <p data-i18n="how_kicker" class="kicker">
-            FROM ONE DEVICE TO ANOTHER
-          </p>
-          <h2 data-i18n="how_title">Three steps. No cable.</h2>
-        </div>
-        <div class="steps">
-          <article>
-            <div class="step-visual">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path
-                  d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"
-                />
-                <circle cx="12" cy="19" r=".8" /></svg
-              ><span>01</span>
-            </div>
-            <h3 data-i18n="step_network">Join the same Wi-Fi</h3>
-            <p data-i18n="step_network_body">
-              Open BackupDuck on your sender and Android receiver. Start
-              receiving on Android.
-            </p>
-          </article>
-          <article>
-            <div class="step-visual">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="6" y="2" width="12" height="20" rx="3" />
-                <path d="M10 18h4" /></svg
-              ><span>02</span>
-            </div>
-            <h3 data-i18n="step_pair">Scan to pair</h3>
-            <p data-i18n="step_pair_body">
-              Scan the receiver’s code with iPhone. On Mac, show the code and
-              scan it with your receiver.
-            </p>
-          </article>
-          <article>
-            <div class="step-visual">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="3" y="3" width="18" height="18" rx="4" />
-                <circle cx="8" cy="8" r="1.5" />
-                <path d="m3 17 6-6 4 4 3-3 5 5" /></svg
-              ><span>03</span>
-            </div>
-            <h3 data-i18n="step_choose">Choose your memories</h3>
-            <p data-i18n="step_choose_body">
-              Start with a few photos, then enable automatic backup. On Mac,
-              choose your photo library or add a folder.
-            </p>
-          </article>
-        </div>
-      </section>
-      <section class="open-future wrap">
-        <div>
-          <p data-i18n="future_kicker" class="kicker">
-            A BRIDGE, NOT A WALLED GARDEN
-          </p>
-          <h2 data-i18n="future_title">
-            Start here.<br />Go further, together.
-          </h2>
-          <p data-i18n="future_body">
-            Today: iPhone and Mac send to Android and Pixel. The shared
-            foundation separates sending from receiving, so more combinations
-            can grow from here.
-          </p>
-        </div>
-        <div class="platforms">
-          <div class="platform-row current">
-            <span class="available"
-              ><span data-i18n="future_now">Available now</span></span
-            ><strong>iPhone / Mac</strong
-            ><svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 12h16m-6-6 6 6-6 6" /></svg
-            ><strong>Android / Pixel</strong>
-          </div>
-          <p data-i18n="future_exploring" class="future-label">
-            Future directions · Not available yet
-          </p>
-          <div class="platform-row">
-            <span>Windows</span
-            ><svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 12h16m-6-6 6 6-6 6" /></svg
-            ><span>Pixel / Android</span>
-          </div>
-          <div class="platform-row">
-            <span>iPhone / Mac</span
-            ><svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 12h16m-6-6 6 6-6 6" /></svg
-            ><span>NAS</span>
-          </div>
-          <div class="platform-row">
-            <span>Android</span
-            ><svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 12h16m-6-6 6 6-6 6" /></svg
-            ><span>Apple</span>
-          </div>
-          <div class="platform-row">
-            <span>Android</span
-            ><svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 12h16m-6-6 6 6-6 6" /></svg
-            ><span>Android</span>
-          </div>
-          <small data-i18n="future_note"
-            >Directions, not release promises. Built in the open, with room for
-            new senders and receivers.</small
-          >
-        </div>
-      </section>
-      <section class="section wrap download" id="download">
-        <div class="section-heading centered">
-          <img
-            class="download-icon"
-            src="/icon.png"
-            width="76"
-            height="76"
-            alt="BackupDuck"
-          />
-          <h2 data-i18n="download_title">
-            Give your photos<br />a second place to call home.
-          </h2>
-          <p data-i18n="download_intro">
-            Choose a sender. Add a receiver. Make your first copy.
-          </p>
-        </div>
-        <p role="status" id="release-status">
-          <span data-i18n="release_loading">Checking the latest release…</span>
-        </p>
-        <div class="download-grid">
-          <article>
-            <div class="download-platform">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="3" y="3" width="18" height="13" rx="2" />
-                <path d="M8 21h8m-4-5v5" />
-              </svg>
-              <h3>Mac</h3>
-            </div>
-            <p data-i18n="mac_role">Back up your photo library or folders</p>
-            <p class="requirements">macOS 15+ · Apple Silicon</p>
-            <div class="download-actions">
-              <div>
-                <a
-                  class="button"
-                  id="download-mac"
-                  href="https://github.com/qhhonx/backupduck/releases"
-                  ><span data-i18n="download_releases">View releases</span></a
-                >
-                <p data-i18n="mac_install" class="small-note">
-                  Move to Applications. This build is not Apple-notarized; allow it
-                  in Privacy & Security if prompted. Future updates use Sparkle.
-                </p>
-              </div>
-              <div>
-                <a
-                  class="button secondary"
-                  href="https://testflight.apple.com/join/wGBxuQKT"
-                  ><span data-i18n="testflight_install">Install with TestFlight ↗</span></a
-                >
-                <p data-i18n="mac_testflight_install" class="small-note">
-                  Join the Mac beta through TestFlight. Updates are delivered by TestFlight.
-                </p>
-              </div>
-            </div>
-          </article>
-          <article>
-            <div class="download-platform">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="6" y="2" width="12" height="20" rx="3" />
-                <path d="M10 18h4" />
-              </svg>
-              <h3>Android</h3>
-            </div>
-            <p data-i18n="android_role">Your always-ready receiver</p>
-            <p class="requirements">Android 10+ · arm64</p>
-            <a
-              class="button"
-              id="download-android"
-              href="https://github.com/qhhonx/backupduck/releases"
-              ><span data-i18n="download_releases">View releases</span></a
-            >
-            <p data-i18n="android_install" class="small-note">
-              Install the APK. Android asks you to allow installation. Later
-              updates are checked in the app and installed with your
-              confirmation.
-            </p>
-          </article>
-          <article>
-            <div class="download-platform">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="6" y="2" width="12" height="20" rx="3" />
-                <path d="M10 18h4" />
-              </svg>
-              <h3>iPhone</h3>
-            </div>
-            <p data-i18n="ios_role">Send straight from Photos</p>
-            <p class="requirements">iOS 18+</p>
-            <a
-              class="button secondary"
-              href="https://testflight.apple.com/join/wGBxuQKT"
-              ><span data-i18n="testflight_install">Install with TestFlight ↗</span></a
-            >
-            <p data-i18n="ios_install" class="small-note">
-              Join the iOS beta through TestFlight. You can also build from source with Xcode and your own signing team. Development installs need periodic renewal.
-            </p>
-          </article>
-        </div>
-        <p class="centered" style="margin-top: 2rem; text-align: center">
-          <a class="text-link" href="https://t.me/+MCA62rlSwZplMGI1" target="_blank" rel="noopener noreferrer"><span data-i18n="download_community">Questions or feedback? Join our Telegram community ↗</span></a>
-        </p>
-      </section>
-      <section class="wrap questions" id="questions">
-        <div>
-          <h2 data-i18n="faq_title">A few good questions.</h2>
-          <p data-i18n="faq_intro">
-            A little clarity before your first backup.
-          </p>
-        </div>
-        <div>
-          <details>
-            <summary data-i18n="faq_folders_q">Can I back up an external drive or SD card?</summary>
-            <p data-i18n="faq_folders_a">
-              Yes. On Mac, add a folder and its subfolders are included. Supported
-              formats are JPEG, HEIC/HEIF, PNG, GIF, WebP, TIFF, MOV, MP4 and M4V;
-              RAW files and documents are not supported. A disconnected drive
-              waits until it is available again. Google Photos does not recreate
-              the folder hierarchy as albums.
-            </p>
-          </details>
-          <details>
-            <summary data-i18n="faq_folder_repeat_q">Will backing up a folder again upload duplicates?</summary>
-            <p data-i18n="faq_folder_repeat_a">
-              For the same folder source and receiver, unchanged files already
-              queued or received are skipped. New or changed files are eligible
-              for backup. Files added through another source or sent to a new
-              receiver may be backed up separately. BackupDuck does not modify
-              or delete your originals.
-            </p>
-          </details>
-          <details>
-            <summary data-i18n="faq_icloud_q">Do I need iCloud?</summary>
-            <p data-i18n="faq_icloud_a">
-              Not for originals already on your device. If a photo exists only
-              in iCloud, Apple Photos needs to download it first. iPhone can
-              send directly, without a Mac.
-            </p>
-          </details>
-          <details>
-            <summary data-i18n="faq_background_q">
-              Will backup run all night on iPhone?
-            </summary>
-            <p data-i18n="faq_background_a">
-              BackupDuck supports background transfers and preparation. iOS
-              controls when preparation runs, so uninterrupted overnight backup
-              is not guaranteed. Avoid force-quitting the app. A running Mac is
-              useful for large first imports.
-            </p>
-          </details>
-          <details>
-            <summary data-i18n="faq_space_q">
-              What happens when my Pixel fills up?
-            </summary>
-            <p data-i18n="faq_space_a">
-              Storage budgets pause new reception when space is low. Verified
-              gallery copies can replace BackupDuck’s private staging copies.
-              Experimental Google Photos space management uses its own
-              safe-backup confirmation and may need attention if the interface
-              changes.
-            </p>
-          </details>
-          <details>
-            <summary data-i18n="faq_cloud_q">
-              Does “received” mean backed up to Google Photos?
-            </summary>
-            <p data-i18n="faq_cloud_a">
-              No. BackupDuck verifies delivery to the receiver. Google Photos
-              uploads separately; enable backup for the BackupDuck folder and
-              confirm cloud completion there.
-            </p>
-          </details>
-          <details>
-            <summary data-i18n="faq_beta_q">
-              Can this be my only backup?
-            </summary>
-            <p data-i18n="faq_beta_a">
-              BackupDuck is an release candidate. Keep your original library and
-              another trusted copy. Try photos, a video and a Live Photo before
-              a large import.
-            </p>
-          </details>
-        </div>
-      </section>
-    </main>
-    <footer class="wrap">
+    </div>
+    <div class="chapters">
+      <details open name="feature">
+        <summary data-en="Keep the movement, too.">实况照片，保留动态。</summary>
+        <p data-en="Send the original photo and its paired video together. On compatible devices, open the result as a motion photo.">实况照片的原图和配对视频一起传输。格式兼容时，在 Pixel 相册里也能看到它动起来。</p>
+      </details>
+      <details name="feature">
+        <summary data-en="New photos go automatically.">新照片，自动备份。</summary>
+        <p data-en="Turn on automatic backup for new photos. Choose when to send earlier ones. If Wi-Fi drops or your Pixel fills up, unfinished transfers can resume later.">打开自动备份，新照片就会陆续传到 Pixel。以前的照片可以另选时间备份。断网或 Pixel 空间不足时，等条件恢复后接着传。</p>
+      </details>
+      <details name="feature">
+        <summary data-en="Bring your camera roll home.">相机拍的，也一起备份。</summary>
+        <p data-en="Select a folder on your Mac, external drive or SD card. BackupDuck finds photos and videos in subfolders and checks again when the drive reconnects.">在 Mac 上选一个文件夹，外置硬盘和 SD 卡都支持。备份鸭会查找子文件夹里的照片和视频，重新接入后继续检查。</p>
+      </details>
+      <details name="feature">
+        <summary data-en="Know where each photo is.">传到哪一步，随时可查。</summary>
+        <p data-en="Check when your Pixel received a photo and when it appeared in the gallery. Check Google Photos separately to confirm the cloud copy.">打开照片详情，查看 Pixel 何时收到照片、何时存进相册。要确认云端是否已有一份，请在 Google 相册里查看备份状态。</p>
+      </details>
+    </div>
+  </div>
+</section>
+<section id="how" class="soft">
+  <div class="wrap block">
+    <p class="kicker" data-en="Getting started">使用方法</p>
+    <h2 data-en="Connect once. Keep shooting.">连一次，照常拍。</h2>
+    <ol class="steps">
+      <li><span class="mark dot"></span><h3 data-en="Install on both devices">两台设备都装好</h3><p data-en="Install BackupDuck on Pixel and on iPhone or Mac. Join the same Wi-Fi network and start receiving on Pixel.">在 Pixel 和 iPhone 或 Mac 上安装备份鸭。连接同一个 Wi-Fi，再用 Pixel 开启接收。</p></li>
+      <li><span class="mark wing"></span><h3 data-en="Scan to connect">扫码连接</h3><p data-en="Use iPhone to scan the code on Pixel. For Mac, use Pixel to scan the code on your computer. Choose what to back up.">用 iPhone 扫 Pixel 上的连接码。如果用 Mac，就用 Pixel 扫电脑上的码。连好后，选定要备份的内容。</p></li>
+      <li><span class="mark star"></span><h3 data-en="Enable cloud backup">开启云端备份</h3><p data-en="For a cloud copy, open Google Photos on Pixel and turn on backup for the BackupDuck folder. Pick the quality you want.">需要云端副本时，打开 Pixel 上的 Google 相册，为 BackupDuck 文件夹开启备份，选好备份画质。</p></li>
+    </ol>
+    <div id="benefits">
       <div>
-        <a class="brand" href="#"
-          ><img src="/icon.png" width="38" height="38" alt="" /><span data-i18n="brand_name">BackupDuck</span></a
-        >
-        <p data-i18n="footer_note">Keep the moments. Choose the destination.</p>
+        <h3 data-en="Which backups use your storage?">备份会占用账号空间吗？</h3>
+        <p data-en="On Pixel 2–5, choose Storage saver in Google Photos for free unlimited backups. Quality may be slightly reduced. New backups in Original quality count toward your Google Account storage.">在 Pixel 2 至 5 上，打开 Google 相册，选择「省空间模式」即可免费不限量备份，画质可能略有降低。选择「原始画质」时，新备份的照片和视频会占用 Google 账号空间。</p>
+        <a href="https://support.google.com/photos/answer/6220791?co=GENIE.Platform%3DAndroid&amp;hl=zh-Hans" data-href="https://support.google.com/photos/answer/6220791?co=GENIE.Platform%3DAndroid&amp;hl=en" target="_blank" rel="noopener"><span data-en="Google Photos backup quality guide">查看 Google 相册备份画质说明</span><svg><use href="#out"/></svg></a>
       </div>
-      <div class="footer-links">
-        <a href="https://t.me/+MCA62rlSwZplMGI1" target="_blank" rel="noopener noreferrer"><span data-i18n="footer_community">Telegram community ↗</span></a>
-        <a href="https://github.com/qhhonx/backupduck">GitHub ↗</a
-        ><a href="/privacy.html" data-i18n="footer_privacy">Privacy Policy</a><a href="/subscription-terms.html" data-i18n="footer_subscription_terms">Pro Terms</a
-        ><a href="https://github.com/qhhonx/backupduck/issues"
-          ><span data-i18n="footer_feedback">Feedback</span></a
-        ><a href="https://github.com/qhhonx/backupduck/blob/main/docs/licensing.md"
-          ><span data-i18n="footer_license">License</span></a
-        ><small data-i18n="footer_independent"
-          >Source available · Free for noncommercial use.</small
-        >
+      <dl>
+        <div><dt>Pixel / Pixel XL</dt><dd data-en="Original quality · Free and unlimited">原始画质 · 免费不限量</dd></div>
+        <div><dt data-en="Pixel 2–5">Pixel 2 至 5</dt><dd data-en="Storage saver · Free and unlimited">省空间模式 · 免费不限量</dd></div>
+        <div><dt data-en="Pixel 5a and later">Pixel 5a 及更新机型</dt><dd data-en="Both use account storage">两种画质都占用账号空间</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+<section id="download" class="wrap block">
+  <p class="kicker" data-en="Download">下载</p>
+  <h2 data-en="Get BackupDuck.">下载备份鸭。</h2>
+  <p class="subtitle" data-en="Choose iPhone or Mac, then install the Android app on your Pixel.">iPhone 或 Mac 用来发送，Pixel 用来接收。</p>
+  <div class="platforms">
+    <article>
+      <svg><use href="#phone"/></svg><h3>iPhone</h3><p>iOS 18+</p>
+      <a class="action" href="https://apps.apple.com/app/backupduck/id6818351180"><span data-en="App Store">前往 App Store</span><svg><use href="#out"/></svg></a>
+      <div class="alternatives"><a href="https://testflight.apple.com/join/wGBxuQKT">TestFlight ↗</a></div>
+    </article>
+    <article>
+      <svg><use href="#laptop"/></svg><h3>Mac</h3><p>macOS 15+ · Apple silicon</p>
+      <a class="action" href="https://apps.apple.com/app/backupduck/id6818351180"><span data-en="App Store">前往 App Store</span><svg><use href="#out"/></svg></a>
+      <div class="alternatives">
+        <a href="https://testflight.apple.com/join/wGBxuQKT">TestFlight ↗</a>
+        <a id="download-mac" href="https://github.com/qhhonx/backupduck/releases"><span data-en="Mac releases">Mac 发布页</span></a>
       </div>
-    </footer>
-  </body>
+    </article>
+    <article>
+      <svg><use href="#android"/></svg><h3>Pixel</h3><p>Android 10+ · arm64</p>
+      <a id="download-android" class="action" href="https://github.com/qhhonx/backupduck/releases"><span data-en="Android releases">Android 发布页</span><svg><use href="#get"/></svg></a>
+      <div class="alternatives"><a href="https://github.com/qhhonx/backupduck/releases"><span data-en="All releases">全部版本</span> ↗</a></div>
+    </article>
+  </div>
+  <div class="release-info">
+    <span id="release-status" data-en="Mac ZIP and Android APK available on GitHub.">Mac ZIP 和 Android APK 由 GitHub 提供。</span>
+    <a href="https://github.com/qhhonx/backupduck/blob/main/docs/installation.md"><span data-en="Installation guide">安装指南</span> ↗</a>
+  </div>
+</section>
+<section id="questions" class="wrap block">
+  <h2 data-en="Questions, answered.">常见问题</h2>
+  <div class="faq">
+    <details><summary data-en="Do I need iCloud? Where do my photos go?">需要 iCloud 吗？照片会经过谁的服务器？</summary><p data-en="No iCloud plan or BackupDuck account is required. Originals travel directly over your local network to your paired device. BackupDuck never hosts them. Google Photos handles any cloud upload you enable.">不需要订阅 iCloud，也不用注册备份鸭账号。原图在本地网络里直接传给已连接的设备，不经过备份鸭服务器。你开启云端备份后，上传由 Google 相册完成。</p></details>
+    <details><summary data-en="Can I delete a photo once Pixel receives it?">Pixel 显示已收到，可以删原图了吗？</summary><p data-en="Keep your originals. Receiving a file, saving it to the gallery and backing it up online are separate steps. Check the cloud copy in Google Photos and keep another independent backup.">请先保留原图。Pixel 收到文件、存进本地相册、Google 相册完成云端备份是三个步骤。请在 Google 相册里确认云端副本，并另外保留一份可靠备份。</p></details>
+    <details><summary data-en="Will a large library finish overnight?">锁屏后，能整夜备份吗？</summary><p data-en="iOS decides how long an app can run in the background. For the first large transfer, keep iPhone charging with BackupDuck open and both devices on the same Wi-Fi.">iOS 会安排后台运行时间，锁屏后可能暂停。第一次备份大量照片时，建议两台设备连上同一 Wi-Fi，让 iPhone 接上电源并保持备份鸭在前台。</p></details>
+    <details><summary data-en="What if my Pixel runs out of space?">Pixel 快满了怎么办？</summary><p data-en="Transfers wait when space is low. Check your backups before freeing space. The optional experimental cleanup uses Android accessibility access and may need help if Google Photos changes.">剩余空间不足时传输会等待。先在 Google 相册确认备份，再释放空间。可选的自动清理属于实验功能，需要单独开启无障碍权限，Google 相册界面变化时可能需要手动处理。</p></details>
+    <details><summary data-en="How much does it cost?">备份鸭怎么收费？</summary><p data-en="Eligible App Store installs include seven days of Pro access, with no automatic charge at the end. You can choose a monthly or annual subscription. Check the price in your local store. Google Photos storage is separate.">符合条件的 App Store 版可体验 7 天 Pro，到期不会自动扣费。之后可以按月或按年订阅，价格以当地商店显示为准。Google 相册的存储权益由 Google 单独提供。</p></details>
+  </div>
+</section>
+</main>
+<footer class="wrap">
+  <a class="brand" href="#top"><svg><use href="#prints"/></svg><span data-en="BackupDuck">备份鸭</span></a>
+  <div><a href="privacy.html" data-en="Privacy">隐私政策</a><a href="subscription-terms.html#zh-hans" id="terms" data-en="Pro terms">订阅条款</a><a href="https://github.com/qhhonx/backupduck">GitHub ↗</a><a href="https://t.me/+MCA62rlSwZplMGI1" data-en="Community ↗">用户社区 ↗</a><a href="https://github.com/qhhonx/backupduck/issues" data-en="Feedback ↗">反馈 ↗</a></div>
+</footer>
+<dialog aria-labelledby="demo-title">
+  <button class="close round" aria-label="关闭" data-label="Close"><svg><use href="#close"/></svg></button>
+  <div class="screen"></div>
+  <div class="story">
+    <span class="count"></span>
+    <div aria-live="polite"><h3 id="demo-title"></h3><p></p></div>
+    <div class="story-actions"><button class="back round" aria-label="上一步" data-label="Previous step"><svg><use href="#arrow"/></svg></button><button class="next action"></button></div>
+  </div>
+</dialog>
+</body>
 </html>

@@ -31,13 +31,20 @@ test('unknown language falls back to English, missing player is harmless', () =>
   assert.equal(video.src, '/media/demo-en-v1.mp4');
   assert.doesNotThrow(() => updateDemoLanguage(null, 'zh'));
 });
-test('demo copy has Chinese translations and player waits for user interaction', () => {
+
+test('the bilingual tour uses local screens and waits for user interaction', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const chinese = JSON.parse(readFileSync(new URL('../zh.json', import.meta.url), 'utf8'));
-  for (const [, key] of html.matchAll(/data-i18n="(demo_[^"]+)"/g)) assert.ok(chinese[key], key);
-  const video = html.match(/<video\b[^>]+>/)[0];
-  assert.match(video, /controls/);
-  assert.match(video, /playsinline/);
-  assert.match(video, /preload="none"/);
-  assert.doesNotMatch(video, /autoplay/);
+  assert.match(html, /<dialog aria-labelledby="demo-title">/);
+  assert.match(html, /class="tour".*data-en="App tour">查看演示/);
+  assert.doesNotMatch(html, /autoplay|icon[.]png|demo-(en|zh)-v1/);
+  const localMedia = [...html.matchAll(/(?:src|srcset|data-path)="(media[\/][^"]+)"/g)];
+  assert.ok(localMedia.length >= 15);
+  for (const [, asset] of localMedia) assert.ok(existsSync(new URL('../' + asset, import.meta.url)), asset);
+  for (const id of ['features', 'demo', 'how', 'download', 'questions']) {
+    assert.ok(html.includes('id="' + id + '"'));
+  }
+});
+test('the website uses the shared generated design values', () => {
+  assert.equal(readFileSync(new URL('../media/tokens.css', import.meta.url), 'utf8'),
+    readFileSync(new URL('../../crates/native/src/dashboard/tokens.css', import.meta.url), 'utf8'));
 });

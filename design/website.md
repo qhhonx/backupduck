@@ -1,50 +1,34 @@
 # Website
 
-The official site (`site/`) is the first public face of the brand. It shares the apps' promise, words and visual language, with their current
-screens as its imagery. It is a page that answers, in order, what
-a visitor asks: what is this, is it true for me, how do I start, is it safe.
+Visitors should be able to identify the required devices, see how a picture
+moves between them and choose the right installer. The name is a wordmark.
+Use photography and the outline of stacked prints for the website. The
+native application icon belongs to the applications.
 
-## Principles
+## Reading order
 
-- **One promise first.** The headline is the product's promise from
-  `product-brief.md`; conditions sit right under it in small print, never hidden.
-- **Show the real apps.** Imagery is current catalog captures of the
-  iPhone, Mac and Pixel screens (synthetic data).
-- **Same language as the apps.** Words follow `copy-glossary.zh.md`; the three
-  step marks (yellow circle, blue wing, orange sparkle, no numerals) carry the
-  three steps exactly as first run does; the duck appears for brand moments only.
-- **Visual language V1–V7.** System font stack, the role tokens, white or black
-  backgrounds (no tinted canvas), the shared radii; light and dark.
-- **Quiet and fast.** One column of sections on a phone, no autoplaying video
-  with sound, works without JavaScript except the download chooser.
-- **Keep the contracts.** Download links and their fallbacks, `site/api/`
-  (update feeds read by installed apps), the privacy page URL and existing
-  anchors keep working.
+- A full-bleed photographic cover introduces direct transfer to Pixel and the
+  optional Google Photos step. Give the relevant model and quality conditions
+  close to the promise. Use high-contrast white type over a local scrim. Keep
+  the subject in view as the viewport changes. Three previews allow manual
+  selection with keyboard support. Never advance on a timer.
+- A guided gallery shows native screens with sample content. Distinguish
+  receiving files, saving to the device gallery and backing up to the cloud.
+  Reuse the same image across devices where the view explains a handoff.
+- Give separate connection instructions for a phone and Mac, then explain
+  storage benefits in release order. Group models with the same storage rules
+  together on the cover and in the comparison. Distinguish new cloud backups from
+  device storage and earlier backups. Link to the localized provider guide.
+- Show the App Store first and the public TestFlight link on both Apple cards.
+  Offer a direct Mac ZIP alongside TestFlight. The release number covers
+  only the Mac ZIP and Android APK. Address backup scope,
+  interrupted work, space management, billing and privacy in short answers.
 
-## Sections
+## Behavior
 
-1. **Header**: the duck mark and name; Download; language switch (中文 / EN).
-2. **Promise.** "Bigger than iCloud. Simpler than a NAS. And free." Below: "One
-   old Pixel backs up all your photos to Google Photos, full quality, without
-   limits." Primary action: Download (the visitor's platform). Small print:
-   "Original Pixel: unlimited Original quality. Pixel 2 to 5: unlimited Storage
-   saver. The offer is Google's." The Chinese copy is the first-run welcome copy
-   (`flows.md#1-first-run`). Image: the iPhone hub beside the Pixel receive page.
-3. **Three steps**, with the three marks: Install BackupDuck on a Pixel ·
-   Connect the two devices · Photos back up to Google Photos. One line each, as
-   in first run.
-4. **Why an old Pixel.** The Google Photos offer for original Pixels, in plain
-   words and a small table (Pixel / Pixel XL: Original quality, unlimited;
-   Pixel 2–5: Storage saver, unlimited), and that the Pixel frees its own space.
-5. **What it does for you**, four short items with a capture each: backs up on
-   its own over Wi‑Fi; keeps originals, Live Photos and videos; Mac folders,
-   drives and SD cards; frees space on the Pixel automatically.
-6. **Private by design.** Photos travel only between your own devices;
-   BackupDuck has no cloud of its own. Link to the privacy page.
-7. **Download**: iPhone, Mac, Pixel (Android receiver), each with its
-   requirement line and install route as today; the community link.
-8. **Questions**: a few short answers in the apps' words (iCloud needed?,
-   does "received" mean in Google Photos?, what if the Pixel fills up?, overnight
-   backup on iPhone, folders and SD cards, keep another copy).
-9. **Footer**: privacy, source code, feedback group, version.
-
+Use system typography, semantic roles and a photographic cover with white foreground text in
+both appearances. Navigation and actions are accessible without a hover.
+Dialog dismissal restores focus. Respect reduced motion. Essential copy, help
+and release pages remain accessible without scripts. Keep existing section
+anchors, policy URLs, signed feeds and legacy update endpoints stable.
+A download failure must leave a route to the public releases page.

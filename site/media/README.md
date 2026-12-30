@@ -13,3 +13,11 @@ soundtrack with no voiceover or sampled songs.
 
 Playback requires a user action; no autoplay or upfront video download.
 Changing language switches to that version paused at the beginning.
+
+# Photo-led homepage
+
+The current homepage uses three generated landscape photographs and a
+dedicated portrait composition of the alpine scene. The step-by-step gallery uses
+localized native catalog screenshots with sample media and the corresponding
+Pixel gallery example. These are separate examples, not measurements of a
+single transfer. The older video assets above remain for legacy references.
