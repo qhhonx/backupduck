@@ -96,7 +96,8 @@ h3 {font-size:var(--title)}
 .slide.current {display:flex}
 .handset {height:83%;width:auto;max-width:44%;object-fit:contain;background:var(--white);border:5px solid var(--black);border-radius:16% / 7.5%;box-shadow:0 12px 32px rgb(0 0 0/.16),0 0 0 1.5px var(--duck-tertiary-text)}
 .pair {gap:5%}
-.pair .handset:last-child {border-radius:7% / 4%}
+.slide[data-screen="storage"] .handset {width:46%;height:auto;max-width:none}
+.slide[data-screen="storage"] .handset,.pair .handset:last-child {border-radius:7% / 4%}
 .desktop {width:91%;border-radius:var(--duck-radius-control);box-shadow:0 12px 36px rgb(0 0 0/.18)}
 details {border-bottom:1px solid var(--line)}
 summary {display:flex;align-items:center;gap:18px;justify-content:space-between;cursor:pointer;list-style:none;padding-block:24px;font-weight:600;font-size:1.165rem;line-height:1.4;letter-spacing:-.015em}

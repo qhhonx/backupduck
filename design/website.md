@@ -16,6 +16,10 @@ brand mark.
 - A guided gallery shows native screens with sample content. Distinguish
   receiving files, saving to the device gallery and backing up to the cloud.
   Reuse the same image across devices where the view explains a handoff.
+  Present automatic backup and freeing up Pixel storage as separate features
+  before Live Photos, Mac folders and per-photo status. Pair cleanup with
+  the localized Pixel Storage screen and state its permission requirement.
+  Keep the photo tour independent of the order of feature panels.
 - Give separate connection instructions for a phone and Mac, then explain
   storage benefits in release order. Group models with the same storage rules
   together on the cover and in the comparison. Distinguish new cloud backups from

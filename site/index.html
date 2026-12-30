@@ -12,8 +12,8 @@
   <meta property="og:description" content="Back up photos, Live Photos and videos from iPhone or Mac directly to your Pixel.">
   <meta property="og:image" content="https://backupduck.app/media/alps.webp">
   <link rel="icon" type="image/png" sizes="256x256" href="icon.png?v=f93dcbadef">
-  <link rel="stylesheet" href="style.css?v=77fd3262de">
-  <script defer src="app.js?v=1a41f44f55"></script>
+  <link rel="stylesheet" href="style.css?v=27be822c6c">
+  <script defer src="app.js?v=0da5cc1411"></script>
 </head>
 <body>
 <svg aria-hidden="true" class="definitions" xmlns="http://www.w3.org/2000/svg">
@@ -72,31 +72,37 @@
 </section>
 <section id="features" class="wrap block">
   <p class="kicker" data-en="Inside BackupDuck">功能亮点</p>
-  <h2 data-en="Back up new and existing photos">自动备份与批量备份</h2>
+  <h2 data-en="Automatic backup and cleanup">自动备份与自动回收</h2>
   <div class="showcase" id="demo">
     <div class="exhibit">
-      <div class="slide current"><img class="handset" loading="lazy" src="media/library-zh.webp" data-src="media/library-en.webp" alt="iPhone 照片图库" data-alt="iPhone photo library"></div>
-      <div class="slide"><img class="handset" loading="lazy" src="media/hub-zh.webp" data-src="media/hub-en.webp" alt="iPhone 自动备份进度" data-alt="Backup progress on iPhone"></div>
-      <div class="slide"><img class="desktop" loading="lazy" src="media/mac-torii.webp" data-src="media/mac-torii-en-US.webp" alt="Mac 上的照片详情" data-alt="Photo viewer on Mac"></div>
-      <div class="slide pair">
+      <div class="slide current" data-screen="backup"><img class="handset" loading="lazy" src="media/hub-zh.webp" data-src="media/hub-en.webp" alt="iPhone 自动备份进度" data-alt="Backup progress on iPhone"></div>
+      <div class="slide" data-screen="storage"><img class="handset" loading="lazy" src="media/pixel-storage-zh.webp" data-src="media/pixel-storage-en.webp" alt="Pixel 存储空间设置，已开启自动回收" data-alt="Storage settings on Pixel with Auto cleanup turned on"></div>
+      <div class="slide" data-screen="library"><img class="handset" loading="lazy" src="media/library-zh.webp" data-src="media/library-en.webp" alt="iPhone 照片图库" data-alt="iPhone photo library"></div>
+      <div class="slide" data-screen="mac"><img class="desktop" loading="lazy" src="media/mac-torii.webp" data-src="media/mac-torii-en-US.webp" alt="Mac 上的照片详情" data-alt="Photo viewer on Mac"></div>
+      <div class="slide pair" data-screen="gallery">
         <img class="handset" loading="lazy" src="media/iphone-torii-info.webp" data-src="media/iphone-torii-en-US.webp" alt="iPhone 中的照片备份记录" data-alt="Backup details on iPhone">
         <img class="handset" loading="lazy" src="media/pixel-torii.webp" alt="Pixel 本地相册里的同一张照片" data-alt="The same image in the Pixel gallery">
       </div>
     </div>
     <div class="chapters">
-      <details open name="feature">
+      <details open name="feature" data-screen="backup">
+        <summary data-en="Automatic photo and video backup">自动备份照片和视频</summary>
+        <p data-en="Turn on automatic backup to send new photos and videos from your iPhone or Mac to your Pixel. Open Backup to send earlier photos in batches.">开启自动备份后，iPhone 或 Mac 上的新照片和视频会自动传到 Pixel。以前的照片可以在「备份」页批量传输。</p>
+      </details>
+      <details name="feature" data-screen="storage">
+        <summary data-en="Free up space on Pixel automatically">自动释放 Pixel 空间</summary>
+        <p data-en="When space runs low, BackupDuck uses Google Photos to remove local copies already backed up to the cloud. This makes room for the next batch, even if your library is larger than your Pixel’s storage.">Pixel 空间不足时，备份鸭会通过 Google 相册自动移除已备份到云端的本地副本，腾出空间继续接收照片和视频。即使图库比 Pixel 的可用空间大，也能分批备份。</p>
+        <p data-en="Auto cleanup (experimental) requires Accessibility access.">开启「自动回收（实验）」需要授予无障碍权限。</p>
+      </details>
+      <details name="feature" data-screen="library">
         <summary data-en="Play Live Photos on Pixel">保留实况照片的动态效果</summary>
         <p data-en="BackupDuck sends both the still image and video from each Live Photo. Your Pixel gallery can play supported formats as motion photos.">备份鸭把实况照片的原图和视频一起传到 Pixel。格式兼容时，你可以在 Pixel 相册里播放动态照片。</p>
       </details>
-      <details name="feature">
-        <summary data-en="Automatic backup and cleanup">自动备份和释放空间</summary>
-        <p data-en="Back up new photos and videos automatically. Send earlier photos in batches from Backup. On Pixel, turn on Auto cleanup (experimental) to free up space when it runs low.">开启自动备份后，新照片和视频会自动传到 Pixel。旧照片可以在「备份」页批量传输。开启「自动回收（实验）」后，Pixel 空间不足时会自动释放空间。</p>
-      </details>
-      <details name="feature">
+      <details name="feature" data-screen="mac">
         <summary data-en="Back up folders and SD cards">从 Mac、移动硬盘或 SD 卡备份</summary>
         <p data-en="Select a folder on your Mac, external drive or SD card. BackupDuck scans its subfolders for photos and videos and checks again when you reconnect the drive or card.">在 Mac 上选一个文件夹，备份鸭会扫描里面的照片和视频，包括子文件夹中的内容。重新接入硬盘或 SD 卡后会再次扫描。</p>
       </details>
-      <details name="feature">
+      <details name="feature" data-screen="gallery">
         <summary data-en="Check the status of each photo">查看每张照片的备份进度</summary>
         <p data-en="Photo details show when your Pixel received the file and saved it to the gallery. Check Google Photos for cloud backup status.">照片详情会显示 Pixel 收到照片和存进相册的时间。云端备份状态在 Google 相册里查看。</p>
       </details>

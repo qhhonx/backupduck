@@ -48,3 +48,20 @@ test('the website uses the shared generated design values', () => {
   assert.equal(readFileSync(new URL('../media/tokens.css', import.meta.url), 'utf8'),
     readFileSync(new URL('../../crates/native/src/dashboard/tokens.css', import.meta.url), 'utf8'));
 });
+
+test('feature panels have distinct screens and localized Pixel storage guidance', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const panels = [...html.matchAll(/<details[^>]* name="feature" data-screen="([^"]+)">([\s\S]*?)<\/details>/g)];
+  const screens = [...html.matchAll(/<div class="slide[^"]*" data-screen="([^"]+)">/g)];
+  assert.deepEqual(panels.map(p => p[1]), ['backup', 'storage', 'library', 'mac', 'gallery']);
+  assert.deepEqual(screens.map(s => s[1]).sort(), panels.map(p => p[1]).sort());
+  const cleanup = panels[1][2];
+  for (const phrase of ['Auto cleanup (experimental)', 'Accessibility access', '自动回收（实验）', '无障碍权限']) {
+    assert.ok(cleanup.includes(phrase));
+  }
+  for (const lang of ['zh', 'en']) {
+    const asset = 'media/pixel-storage-' + lang + '.webp';
+    assert.ok(html.includes((lang === 'en' ? 'data-src' : 'src') + '="' + asset + '"'));
+    assert.ok(existsSync(new URL('../' + asset, import.meta.url)));
+  }
+});

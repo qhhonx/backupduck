@@ -95,25 +95,25 @@ previews.forEach((button,i) => {
 
 const slides = all(".exhibit .slide");
 const chapters = all(".chapters details");
-chapters.forEach((chapter,i) => {
+chapters.forEach(chapter => {
   chapter.ontoggle = () => {
     if (!chapter.open) return;
     chapters.forEach(other => { if (chapter !== other) other.open = false; });
-    slides.forEach((slide,j) => slide.classList.toggle("current",i === j));
+    slides.forEach(slide => slide.classList.toggle("current", slide.dataset.screen === chapter.dataset.screen));
   };
 });
 
 const dialog = one("dialog");
 const story = [
-  [0,"选择照片和视频","Choose photos and videos","在图库里选择要传的照片和视频，或在「备份」页批量备份以前的照片。","Select photos and videos in your library, or open Backup to send earlier photos in a batch."],
-  [1,"查看传输进度","Track transfers","在「备份」页查看正在传输的照片和视频。开启自动备份后，新照片和视频会自动加入。","Open Backup to see what’s transferring. Turn on automatic backup to include new photos and videos."],
-  [3,"查看 Pixel 相册","Check your Pixel gallery","左边是 iPhone 的备份记录，右边是 Pixel 相册里的同一张照片。云端备份进度请看 Google 相册。","The iPhone on the left shows the backup record. The Pixel on the right shows the same photo in its gallery. Check Google Photos for cloud backup status."]
+  ["library","选择照片和视频","Choose photos and videos","在图库里选择要传的照片和视频，或在「备份」页批量备份以前的照片。","Select photos and videos in your library, or open Backup to send earlier photos in a batch."],
+  ["backup","查看传输进度","Track transfers","在「备份」页查看正在传输的照片和视频。开启自动备份后，新照片和视频会自动加入。","Open Backup to see what’s transferring. Turn on automatic backup to include new photos and videos."],
+  ["gallery","查看 Pixel 相册","Check your Pixel gallery","左边是 iPhone 的备份记录，右边是 Pixel 相册里的同一张照片。云端备份进度请看 Google 相册。","The iPhone on the left shows the backup record. The Pixel on the right shows the same photo in its gallery. Check Google Photos for cloud backup status."]
 ];
 let current = 0;
 function step(index) {
   current = index;
   const [image,zh,english,body,translation] = story[index];
-  const slide = slides[image].cloneNode(true);
+  const slide = slides.find(item => item.dataset.screen === image).cloneNode(true);
   slide.classList.add("current");
   slide.querySelectorAll("img").forEach(img => img.loading = "eager");
   one(".screen").replaceChildren(slide);
