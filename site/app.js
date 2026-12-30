@@ -24,7 +24,7 @@ function showDownloads() {
 }
 function render() {
   document.documentElement.lang = choose("zh-Hans", "en");
-  document.title = choose(title, "BackupDuck — Photo backup from iPhone and Mac to Pixel");
+  document.title = choose(title, "BackupDuck — Back up photos and videos from iPhone or Mac to Pixel");
   for (const [element, chinese] of localized) element.textContent = choose(chinese, element.dataset.en);
   for (const [element, attr, zh, english] of attributes) element.setAttribute(attr, choose(zh, english));
   one("#language").setAttribute("aria-label", choose("Switch to English","切换至简体中文"));
@@ -105,9 +105,9 @@ chapters.forEach((chapter,i) => {
 
 const dialog = one("dialog");
 const story = [
-  [0,"选择要备份的照片","Choose your photos","在图库里选择照片。想把以前的照片一起传过去，可以打开「备份」开始整批备份。","Select individual pictures in the library or start a backup of earlier photos from the Backup tab."],
-  [1,"查看传输进度","Check the transfer","连好 Pixel 后，可以在「备份」里看正在传的照片。开启自动备份后，新照片也会加入。","After connecting your Pixel, check progress in Backup. Turn on automatic backup to include new photos."],
-  [3,"确认已存进相册","Check the gallery","左边是 iPhone 上的备份详情，右边是 Pixel 相册里的同一张照片。云端备份进度请在 Google 相册中查看。","On the left, iPhone shows when the photo was saved. On the right, the same photo appears in the Pixel gallery. Check Google Photos for cloud backup."]
+  [0,"选择照片和视频","Choose photos and videos","在图库里选择要传的照片和视频，或在「备份」页批量备份以前的照片。","Select photos and videos in your library, or open Backup to send earlier photos in a batch."],
+  [1,"查看传输进度","Track transfers","在「备份」页查看正在传输的照片和视频。开启自动备份后，新照片和视频会自动加入。","Open Backup to see what’s transferring. Turn on automatic backup to include new photos and videos."],
+  [3,"查看 Pixel 相册","Check your Pixel gallery","左边是 iPhone 的备份记录，右边是 Pixel 相册里的同一张照片。云端备份进度请看 Google 相册。","The iPhone on the left shows the backup record. The Pixel on the right shows the same photo in its gallery. Check Google Photos for cloud backup status."]
 ];
 let current = 0;
 function step(index) {

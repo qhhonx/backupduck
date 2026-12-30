@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="用备份鸭将 iPhone 和 Mac 上的照片、实况照片与视频直接传到 Pixel，按需开启 Google 相册备份。">
-  <title>备份鸭 BackupDuck — 从 iPhone 和 Mac 备份到 Pixel</title>
+  <meta name="description" content="从 iPhone 或 Mac 通过 Wi-Fi 把照片、实况照片和视频传到 Pixel。支持自动备份、断网后续传和自动释放 Pixel 空间。">
+  <title>备份鸭 BackupDuck — 从 iPhone 或 Mac 备份照片和视频到 Pixel</title>
   <link rel="canonical" href="https://backupduck.app/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://backupduck.app/">
@@ -13,7 +13,7 @@
   <meta property="og:image" content="https://backupduck.app/media/alps.webp">
   <link rel="icon" type="image/png" sizes="256x256" href="icon.png?v=f93dcbadef">
   <link rel="stylesheet" href="style.css?v=77fd3262de">
-  <script defer src="app.js?v=7c32b26b25"></script>
+  <script defer src="app.js?v=1a41f44f55"></script>
 </head>
 <body>
 <svg aria-hidden="true" class="definitions" xmlns="http://www.w3.org/2000/svg">
@@ -38,7 +38,7 @@
     <nav id="navigation">
       <a href="#features" data-en="Features">功能亮点</a>
       <a href="#how" data-en="How it works">使用方法</a>
-      <a href="#questions" data-en="FAQ">常见问题</a>
+      <a href="#questions" data-en="Frequently asked questions">常见问题</a>
     </nav>
     <div class="tools">
       <button id="language" class="script" aria-label="Switch to English"><svg><use href="#world"/></svg><span data-en="中文">EN</span></button>
@@ -47,8 +47,8 @@
     </div>
   </header>
   <div class="lead frame">
-    <h1><span data-en="One old Pixel.">一台旧 Pixel，</span><span data-en="Endless memories.">给回忆无限空间。</span></h1>
-    <p class="intro"><span data-en="Send photos, Live Photos and videos from iPhone or Mac straight to your Pixel in full quality.">iPhone 和 Mac 上的原图、实况照片与视频，</span><br><span data-en="Let Google Photos handle cloud backup.">直传到 Pixel，再由 Google 相册备份。</span></p>
+    <h1><span data-en="Back up photos">把照片和视频</span><span data-en="and videos to Pixel">备份到 Pixel</span></h1>
+    <p class="intro"><span data-en="Send originals and Live Photos directly from your iPhone or Mac.">从 iPhone 或 Mac 直传原片，支持实况照片。</span><br><span data-en="Enable Google Photos backup for a cloud copy.">开启 Google 相册备份后，Pixel 自动上传到云端。</span></p>
     <div class="actions">
       <a class="primary" href="#download"><svg><use href="#get"/></svg><span data-en="Download">下载备份鸭</span></a>
       <a href="#demo" class="tour"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.75"/><path d="M10 8.2 16 12l-6 3.8Z" fill="currentColor"/></svg><span data-en="App tour">查看演示</span></a>
@@ -56,13 +56,13 @@
     <a href="#benefits" class="condition">
       <span>
         <span data-en="Free unlimited backups at Original quality on the first Pixel or with Storage saver on Pixel 2–5.">初代 Pixel 原始画质、Pixel 2 至 5 省空间模式均免费不限量。</span>
-        <span data-en="Pixel 5a and later use account storage.">从 Pixel 5a 起，备份会占用 Google 账号空间。</span>
+        <span data-en="Backups from Pixel 5a and later use Google Account storage.">Pixel 5a 及更新机型的备份占用 Google 账号空间。</span>
       </span>
       <svg><use href="#arrow"/></svg>
     </a>
   </div>
   <div class="rail frame script">
-    <a class="discover" href="#features"><svg><use href="#arrow"/></svg><span data-en="Explore">向下探索</span></a>
+    <a class="discover" href="#features"><svg><use href="#arrow"/></svg><span data-en="See features">查看功能</span></a>
     <div class="album" role="group" aria-label="切换封面照片" data-label="Choose a cover photo">
       <button aria-pressed="true" aria-label="山间日出" data-label="Alpine sunrise"><img src="media/alps-small.webp" alt=""></button>
       <button aria-pressed="false" aria-label="海上冲浪" data-label="Pacific surf"><img src="media/coast-small.webp" alt=""></button>
@@ -72,7 +72,7 @@
 </section>
 <section id="features" class="wrap block">
   <p class="kicker" data-en="Inside BackupDuck">功能亮点</p>
-  <h2 data-en="From your library to your Pixel.">从图库到 Pixel。</h2>
+  <h2 data-en="Back up new and existing photos">自动备份与批量备份</h2>
   <div class="showcase" id="demo">
     <div class="exhibit">
       <div class="slide current"><img class="handset" loading="lazy" src="media/library-zh.webp" data-src="media/library-en.webp" alt="iPhone 照片图库" data-alt="iPhone photo library"></div>
@@ -85,20 +85,20 @@
     </div>
     <div class="chapters">
       <details open name="feature">
-        <summary data-en="Keep the movement, too.">实况照片，保留动态。</summary>
-        <p data-en="Send the original photo and its paired video together. On compatible devices, open the result as a motion photo.">实况照片的原图和配对视频一起传输。格式兼容时，在 Pixel 相册里也能看到它动起来。</p>
+        <summary data-en="Play Live Photos on Pixel">保留实况照片的动态效果</summary>
+        <p data-en="BackupDuck sends both the still image and video from each Live Photo. Your Pixel gallery can play supported formats as motion photos.">备份鸭把实况照片的原图和视频一起传到 Pixel。格式兼容时，你可以在 Pixel 相册里播放动态照片。</p>
       </details>
       <details name="feature">
-        <summary data-en="New photos go automatically.">新照片，自动备份。</summary>
-        <p data-en="Turn on automatic backup for new photos. Choose when to send earlier ones. If Wi-Fi drops or your Pixel fills up, unfinished transfers can resume later.">打开自动备份，新照片就会陆续传到 Pixel。以前的照片可以另选时间备份。断网或 Pixel 空间不足时，等条件恢复后接着传。</p>
+        <summary data-en="Automatic backup and cleanup">自动备份和释放空间</summary>
+        <p data-en="Back up new photos and videos automatically. Send earlier photos in batches from Backup. On Pixel, turn on Auto cleanup (experimental) to free up space when it runs low.">开启自动备份后，新照片和视频会自动传到 Pixel。旧照片可以在「备份」页批量传输。开启「自动回收（实验）」后，Pixel 空间不足时会自动释放空间。</p>
       </details>
       <details name="feature">
-        <summary data-en="Bring your camera roll home.">相机拍的，也一起备份。</summary>
-        <p data-en="Select a folder on your Mac, external drive or SD card. BackupDuck finds photos and videos in subfolders and checks again when the drive reconnects.">在 Mac 上选一个文件夹，外置硬盘和 SD 卡都支持。备份鸭会查找子文件夹里的照片和视频，重新接入后继续检查。</p>
+        <summary data-en="Back up folders and SD cards">从 Mac、移动硬盘或 SD 卡备份</summary>
+        <p data-en="Select a folder on your Mac, external drive or SD card. BackupDuck scans its subfolders for photos and videos and checks again when you reconnect the drive or card.">在 Mac 上选一个文件夹，备份鸭会扫描里面的照片和视频，包括子文件夹中的内容。重新接入硬盘或 SD 卡后会再次扫描。</p>
       </details>
       <details name="feature">
-        <summary data-en="Know where each photo is.">传到哪一步，随时可查。</summary>
-        <p data-en="Check when your Pixel received a photo and when it appeared in the gallery. Check Google Photos separately to confirm the cloud copy.">打开照片详情，查看 Pixel 何时收到照片、何时存进相册。要确认云端是否已有一份，请在 Google 相册里查看备份状态。</p>
+        <summary data-en="Check the status of each photo">查看每张照片的备份进度</summary>
+        <p data-en="Photo details show when your Pixel received the file and saved it to the gallery. Check Google Photos for cloud backup status.">照片详情会显示 Pixel 收到照片和存进相册的时间。云端备份状态在 Google 相册里查看。</p>
       </details>
     </div>
   </div>
@@ -106,16 +106,16 @@
 <section id="how" class="soft">
   <div class="wrap block">
     <p class="kicker" data-en="Getting started">使用方法</p>
-    <h2 data-en="Connect once. Keep shooting.">连一次，照常拍。</h2>
+    <h2 data-en="Connect your Pixel and start a backup">连接 Pixel，开始备份</h2>
     <ol class="steps">
-      <li><span class="mark dot"></span><h3 data-en="Install on both devices">两台设备都装好</h3><p data-en="Install BackupDuck on Pixel and on iPhone or Mac. Join the same Wi-Fi network and start receiving on Pixel.">在 Pixel 和 iPhone 或 Mac 上安装备份鸭。连接同一个 Wi-Fi，再用 Pixel 开启接收。</p></li>
-      <li><span class="mark wing"></span><h3 data-en="Scan to connect">扫码连接</h3><p data-en="Use iPhone to scan the code on Pixel. For Mac, use Pixel to scan the code on your computer. Choose what to back up.">用 iPhone 扫 Pixel 上的连接码。如果用 Mac，就用 Pixel 扫电脑上的码。连好后，选定要备份的内容。</p></li>
-      <li><span class="mark star"></span><h3 data-en="Enable cloud backup">开启云端备份</h3><p data-en="For a cloud copy, open Google Photos on Pixel and turn on backup for the BackupDuck folder. Pick the quality you want.">需要云端副本时，打开 Pixel 上的 Google 相册，为 BackupDuck 文件夹开启备份，选好备份画质。</p></li>
+      <li><span class="mark dot"></span><h3 data-en="Install BackupDuck">安装备份鸭</h3><p data-en="Install BackupDuck on your Pixel and your iPhone or Mac. Connect both devices to the same Wi-Fi network.">在 iPhone 或 Mac 上安装备份鸭，再给 Pixel 安装 Android 版。两台设备连接同一个 Wi‑Fi。</p></li>
+      <li><span class="mark wing"></span><h3 data-en="Scan to connect">扫码连接两台设备</h3><p data-en="On your Pixel, open Receive and tap Connect a new device. Scan the Pixel code with your iPhone, or the Mac code with your Pixel. Choose what to back up.">在 Pixel 上点「接收」→「连接新设备」。用 iPhone 扫 Pixel 上的码，或用 Pixel 扫 Mac 上的码。连接后选择要备份的内容。</p></li>
+      <li><span class="mark star"></span><h3 data-en="Add cloud backup (optional)">备份到云端（可选）</h3><p data-en="Open Google Photos on your Pixel, turn on backup and choose a quality setting. Check that backup is on for the BackupDuck folder.">在 Pixel 上打开 Google 相册，开启备份并选择画质。确认 BackupDuck 文件夹已开启备份。</p></li>
     </ol>
     <div id="benefits">
       <div>
-        <h3 data-en="Which backups use your storage?">备份会占用账号空间吗？</h3>
-        <p data-en="On Pixel 2–5, choose Storage saver in Google Photos for free unlimited backups. Quality may be slightly reduced. New backups in Original quality count toward your Google Account storage.">在 Pixel 2 至 5 上，打开 Google 相册，选择「省空间模式」即可免费不限量备份，画质可能略有降低。选择「原始画质」时，新备份的照片和视频会占用 Google 账号空间。</p>
+        <h3 data-en="Which backups use Google Account storage?">哪些备份占用 Google 账号空间？</h3>
+        <p data-en="Local files use your Pixel’s storage. For new Google Photos backups from Pixel 2–5, Original quality uses account storage. Storage saver is free and unlimited but may reduce quality.">存到 Pixel 只占用手机空间。从 Pixel 2 至 5 备份到 Google 相册时，选「原始画质」会占用账号空间，选「省空间模式」免费不限量，但画质可能降低。</p>
         <a href="https://support.google.com/photos/answer/6220791?co=GENIE.Platform%3DAndroid&amp;hl=zh-Hans" data-href="https://support.google.com/photos/answer/6220791?co=GENIE.Platform%3DAndroid&amp;hl=en" target="_blank" rel="noopener"><span data-en="Google Photos backup quality guide">查看 Google 相册备份画质说明</span><svg><use href="#out"/></svg></a>
       </div>
       <dl>
@@ -128,8 +128,8 @@
 </section>
 <section id="download" class="wrap block">
   <p class="kicker" data-en="Download">下载</p>
-  <h2 data-en="Get BackupDuck.">下载备份鸭。</h2>
-  <p class="subtitle" data-en="Choose iPhone or Mac, then install the Android app on your Pixel.">iPhone 或 Mac 用来发送，Pixel 用来接收。</p>
+  <h2 data-en="Download BackupDuck">下载备份鸭</h2>
+  <p class="subtitle" data-en="Install BackupDuck on your iPhone or Mac to send photos and on your Pixel to receive them.">用 iPhone 或 Mac 发送，用 Pixel 接收。两台设备都要安装备份鸭。</p>
   <div class="platforms">
     <article>
       <svg><use href="#phone"/></svg><h3>iPhone</h3><p>iOS 18+</p>
@@ -158,11 +158,35 @@
 <section id="questions" class="wrap block">
   <h2 data-en="Questions, answered.">常见问题</h2>
   <div class="faq">
-    <details><summary data-en="Do I need iCloud? Where do my photos go?">需要 iCloud 吗？照片会经过谁的服务器？</summary><p data-en="No iCloud plan or BackupDuck account is required. Originals travel directly over your local network to your paired device. BackupDuck never hosts them. Google Photos handles any cloud upload you enable.">不需要订阅 iCloud，也不用注册备份鸭账号。原图在本地网络里直接传给已连接的设备，不经过备份鸭服务器。你开启云端备份后，上传由 Google 相册完成。</p></details>
-    <details><summary data-en="Can I delete a photo once Pixel receives it?">Pixel 显示已收到，可以删原图了吗？</summary><p data-en="Keep your originals. Receiving a file, saving it to the gallery and backing it up online are separate steps. Check the cloud copy in Google Photos and keep another independent backup.">请先保留原图。Pixel 收到文件、存进本地相册、Google 相册完成云端备份是三个步骤。请在 Google 相册里确认云端副本，并另外保留一份可靠备份。</p></details>
-    <details><summary data-en="Will a large library finish overnight?">锁屏后，能整夜备份吗？</summary><p data-en="iOS decides how long an app can run in the background. For the first large transfer, keep iPhone charging with BackupDuck open and both devices on the same Wi-Fi.">iOS 会安排后台运行时间，锁屏后可能暂停。第一次备份大量照片时，建议两台设备连上同一 Wi-Fi，让 iPhone 接上电源并保持备份鸭在前台。</p></details>
-    <details><summary data-en="What if my Pixel runs out of space?">Pixel 快满了怎么办？</summary><p data-en="Transfers wait when space is low. Check your backups before freeing space. The optional experimental cleanup uses Android accessibility access and may need help if Google Photos changes.">剩余空间不足时传输会等待。先在 Google 相册确认备份，再释放空间。可选的自动清理属于实验功能，需要单独开启无障碍权限，Google 相册界面变化时可能需要手动处理。</p></details>
-    <details><summary data-en="How much does it cost?">备份鸭怎么收费？</summary><p data-en="Eligible App Store installs include seven days of Pro access, with no automatic charge at the end. You can choose a monthly or annual subscription. Check the price in your local store. Google Photos storage is separate.">符合条件的 App Store 版可体验 7 天 Pro，到期不会自动扣费。之后可以按月或按年订阅，价格以当地商店显示为准。Google 相册的存储权益由 Google 单独提供。</p></details>
+    <details>
+      <summary data-en="What if my Pixel runs low on space?">Pixel 空间快满了怎么办？</summary>
+      <p data-en="BackupDuck can free up space automatically. Paused transfers resume once there’s enough room.">备份鸭可以自动释放空间。腾出足够空间后，传输会自动恢复。</p>
+      <p data-en="On your Pixel, open BackupDuck and go to Settings → Storage. Turn on Auto cleanup (experimental), grant Accessibility access and confirm your Google Photos account.">在 Pixel 上打开备份鸭。进入「设置 → 存储空间」，开启「自动回收（实验）」。按提示授予无障碍权限并确认 Google 相册账号。</p>
+    </details>
+    <details>
+      <summary data-en="Does Auto cleanup delete my cloud backups?">自动回收会删掉云端的照片吗？</summary>
+      <p data-en="No. When space runs low, BackupDuck taps Free up space in Google Photos. Google Photos removes only local copies it has backed up. Your cloud backups and the originals on your iPhone or Mac stay in place.">不会。空间不足时，备份鸭会在 Google 相册里点按「释放空间」。Google 相册只会从 Pixel 移除已备份的照片和视频。云端备份和 iPhone 或 Mac 上的原片都会保留。</p>
+    </details>
+    <details>
+      <summary data-en="Can I delete the original after I see “Received by Pixel”?">显示「Pixel 已收到」，能删原片吗？</summary>
+      <p data-en="Not yet. “Received by Pixel” means the file reached your Pixel. “In the Pixel’s Photos” confirms a local copy. Before deleting the original, check the backup in Google Photos and keep a separate backup as well.">先别删。「Pixel 已收到」表示文件已传到手机，「已存进 Pixel 相册」表示相册里已有副本。删除原片前，请在 Google 相册确认云端备份已完成，并另留一份独立备份。</p>
+    </details>
+    <details>
+      <summary data-en="Will backups continue if I lock my iPhone?">iPhone 锁屏后还能继续备份吗？</summary>
+      <p data-en="Yes, but iOS limits background activity and may pause transfers. For a large first backup, plug in your iPhone, turn on Keep the Screen On Until Done in Backup and leave BackupDuck open.">可以，但 iOS 会限制后台运行时间，传输可能暂停。首次备份大量照片时，给 iPhone 接上电源，在「备份」页打开「保持亮屏直到传完」，让备份鸭留在前台。</p>
+    </details>
+    <details>
+      <summary data-en="Do I have to start over if the connection drops?">断网后要从头再传吗？</summary>
+      <p data-en="No. BackupDuck saves your progress. Reconnect both devices to the same Wi-Fi network and make sure your Pixel is receiving. BackupDuck resumes unfinished transfers.">不用。备份鸭会保留进度。让两台设备重新连上同一个 Wi‑Fi，确认 Pixel 已开启接收，传输就会自动继续。</p>
+    </details>
+    <details>
+      <summary data-en="Do I need iCloud to transfer photos?">需要订阅 iCloud 吗？</summary>
+      <p data-en="No. You don’t need a BackupDuck account either. Photos and videos travel directly to your Pixel over your local network, without passing through BackupDuck servers. Cloud backup is optional in Google Photos.">不需要，也不用注册备份鸭账号。照片和视频通过局域网直传到 Pixel，不经过备份鸭服务器。云端备份由你在 Pixel 上的 Google 相册里单独开启。</p>
+    </details>
+    <details>
+      <summary data-en="How much does BackupDuck cost?">备份鸭怎么收费？</summary>
+      <p data-en="Monthly and annual Pro plans offer the same features and unlimited transfers. Eligible App Store users get seven days free with no charge when the trial ends. See your local App Store for prices. Google storage is separate.">App Store 版 Pro 可按月或按年订阅，功能相同，传输量不限。符合条件的用户可免费体验 7 天，到期不扣费。价格以当地 App Store 为准。Pro 不包含 Google 账号的存储空间。</p>
+    </details>
   </div>
 </section>
 </main>

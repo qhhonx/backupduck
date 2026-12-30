@@ -24,6 +24,9 @@ brand mark.
   Offer a direct Mac ZIP alongside TestFlight. The release number covers
   only the Mac ZIP and Android APK. Address backup scope,
   interrupted work, space management, billing and privacy in short answers.
+  Lead with the answer, then give the action using the labels on the device.
+  Explain when automatic cleanup runs, what access it needs, who selects
+  local copies for removal and when paused transfers resume.
 
 ## Behavior
 
