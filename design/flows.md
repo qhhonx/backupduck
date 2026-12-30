@@ -209,6 +209,10 @@ appear as one line when they matter.
 
 ### Hub rules
 
+- In a paired Mac overview with no backups, center the illustration, title,
+  explanation and action together across the detail column at every width.
+  Keep the device label and summary rows aligned to the column edges.
+
 - One state at a time, in this order: not paired, opening, paused, problems,
   backing up or receiving, caught up, empty. Pausing is the user's choice and
   outranks problems, because nothing is checked while paused.
