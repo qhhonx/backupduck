@@ -19,7 +19,11 @@ brand mark.
   Present automatic backup and freeing up Pixel storage as separate features
   before Live Photos, Mac folders and per-photo status. Pair cleanup with
   the localized Pixel Storage screen and state its permission requirement.
-  Keep the photo tour independent of the order of feature panels.
+  Compare the paired Live Photo movie and the movie extracted from the
+  resulting Pixel Motion Photo on a shared timeline. Label both sides.
+  Play once on expansion unless reduced motion is requested. Provide pause
+  and replay. Show the Mac folder list and transfer indicators for folder
+  backup. Keep the photo tour independent of the order of feature panels.
 - Give separate connection instructions for a phone and Mac, then explain
   storage benefits in release order. Group models with the same storage rules
   together on the cover and in the comparison. Distinguish new cloud backups from

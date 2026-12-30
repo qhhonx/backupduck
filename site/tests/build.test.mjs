@@ -21,6 +21,9 @@ test('static site preserves signed bytes and publishes only complete release met
     assert.equal(metadata.feed, undefined);
     assert.equal(await readFile(join(output, 'CNAME'), 'utf8'), 'backupduck.app\n');
     await access(join(output, 'lib/demo.js'));
+    for (const file of ['live-pair.mp4', 'live-pair.webp', 'mac-folders-zh.webp', 'mac-folders-en.webp']) {
+      await access(join(output, 'media', file));
+    }
     await access(join(output, 'subscription-terms.html'));
     await assert.rejects(access(join(output, 'api')));
     await assert.rejects(buildSite(output, [{...release(), draft: true}]), /No complete/);

@@ -98,7 +98,23 @@ h3 {font-size:var(--title)}
 .pair {gap:5%}
 .slide[data-screen="storage"] .handset {width:46%;height:auto;max-width:none}
 .slide[data-screen="storage"] .handset,.pair .handset:last-child {border-radius:7% / 4%}
-.desktop {width:91%;border-radius:var(--duck-radius-control);box-shadow:0 12px 36px rgb(0 0 0/.18)}
+.comparison {width:74%;display:grid;justify-items:center;gap:var(--duck-space-medium)}
+.captions {display:grid;grid-template-columns:1fr 1fr;gap:5.264%;width:100%;text-align:center;line-height:1.3;font-weight:600}
+.captions small {display:block;color:var(--muted);font:var(--duck-font-supporting)}
+/* Both clips share one timeline. Clip out the 36 px gutter in the 684 px frame. */
+#motion-pair {width:100%;height:auto;aspect-ratio:684/576;clip-path:url(#two-frames);cursor:pointer}
+.comparison .playback {padding:9px 12px;min-width:9em;min-height:40px;font-size:var(--caption)}
+.playback svg {fill:currentColor;stroke:none}
+.playback span,.playback .pause-icon,.playback[data-state="pause"] .play-icon,.playback[hidden],.js .motion-file:not(.visible) {display:none}
+.playback[data-state="play"] .play,.playback[data-state="pause"] .pause,.playback[data-state="pause"] .pause-icon,
+.playback[data-state="resume"] .resume,.playback[data-state="replay"] .replay {display:inline}
+.motion-file {color:var(--duck-accent);font:var(--duck-font-supporting)}
+@media (max-width:450px) {
+  .comparison {width:70%;gap:var(--duck-space-x-small)}
+  .captions small {font:var(--duck-font-caption)}
+}
+.folder-preview {display:block;width:91%;cursor:zoom-in}
+.desktop {width:100%;border-radius:var(--duck-radius-control);box-shadow:0 12px 36px rgb(0 0 0/.18)}
 details {border-bottom:1px solid var(--line)}
 summary {display:flex;align-items:center;gap:18px;justify-content:space-between;cursor:pointer;list-style:none;padding-block:24px;font-weight:600;font-size:1.165rem;line-height:1.4;letter-spacing:-.015em}
 summary::-webkit-details-marker {display:none}
@@ -168,7 +184,7 @@ dialog::backdrop {background:var(--duck-media-scrim-text-shadow)}
 .back:disabled {opacity:.32;cursor:default}
 @media(hover:hover) {
   nav a:hover,#language:hover,.discover:hover,.tour:hover,footer a:hover {opacity:.75}
-  .primary:hover,.action:hover,.album button:hover {transform:translateY(-3px)}
+  .primary:hover,.action:not(.playback):hover,.album button:hover {transform:translateY(-3px)}
   .compact:hover {background:var(--white);color:var(--black)}
   .condition:hover,.alternatives a:hover,.release-info a:hover,#benefits a:hover {text-decoration:underline;opacity:1}
 }

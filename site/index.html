@@ -12,11 +12,15 @@
   <meta property="og:description" content="Back up photos, Live Photos and videos from iPhone or Mac directly to your Pixel.">
   <meta property="og:image" content="https://backupduck.app/media/alps.webp">
   <link rel="icon" type="image/png" sizes="256x256" href="icon.png?v=f93dcbadef">
-  <link rel="stylesheet" href="style.css?v=53f83b2fca">
-  <script defer src="app.js?v=0da5cc1411"></script>
+  <link rel="stylesheet" href="style.css?v=30fe8a1357">
+  <script defer src="app.js?v=941cfe9c19"></script>
 </head>
 <body>
 <svg aria-hidden="true" class="definitions" xmlns="http://www.w3.org/2000/svg">
+  <clipPath id="two-frames" clipPathUnits="objectBoundingBox">
+    <rect width=".473684" height="1" rx=".025" ry=".03"/>
+    <rect x=".526316" width=".473684" height="1" rx=".025" ry=".03"/>
+  </clipPath>
   <symbol id="world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.6" ry="10"/><path d="M2 12h20"/></symbol>
   <symbol id="get" viewBox="0 0 24 24"><path d="M12 2.8v12m-5-5 5 5 5-5M3 15.5V19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3.5"/></symbol>
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
@@ -75,10 +79,31 @@
   <h2 data-en="Automatic backup and cleanup">自动备份与自动回收</h2>
   <div class="showcase" id="demo">
     <div class="exhibit">
-      <div class="slide current" data-screen="backup"><img class="handset" loading="lazy" src="media/hub-zh.webp" data-src="media/hub-en.webp" alt="iPhone 自动备份进度" data-alt="Backup progress on iPhone"></div>
+      <div class="slide current" data-screen="backup"><img class="handset" loading="lazy" src="media/hub-zh.webp" data-src="media/hub-en.webp" alt="iPhone 备份进度和最近备份的照片" data-alt="iPhone backup progress and recently backed up photos"></div>
       <div class="slide" data-screen="storage"><img class="handset" loading="lazy" src="media/pixel-storage-zh.webp" data-src="media/pixel-storage-en.webp" alt="Pixel 存储空间设置，已开启自动回收" data-alt="Storage settings on Pixel with Auto cleanup turned on"></div>
-      <div class="slide" data-screen="library"><img class="handset" loading="lazy" src="media/library-zh.webp" data-src="media/library-en.webp" alt="iPhone 照片图库" data-alt="iPhone photo library"></div>
-      <div class="slide" data-screen="mac"><img class="desktop" loading="lazy" src="media/mac-torii.webp" data-src="media/mac-torii-en-US.webp" alt="Mac 上的照片详情" data-alt="Photo viewer on Mac"></div>
+      <div class="slide motion" data-screen="live">
+        <div class="comparison">
+          <div class="captions">
+            <span>iPhone <small data-en="Live Photo">实况照片</small></span>
+            <span>Pixel <small data-en="Motion Photo">动态照片</small></span>
+          </div>
+          <video id="motion-pair" width="684" height="576" playsinline muted preload="none" poster="media/live-pair.webp" src="media/live-pair.mp4"
+            aria-label="同一段瀑布水流，左侧为 iPhone 实况照片，右侧为 Pixel 动态照片" data-label="The same waterfall in an iPhone Live Photo on the left and a Pixel Motion Photo on the right"></video>
+          <button class="playback action script" type="button" aria-controls="motion-pair" data-state="play">
+            <svg aria-hidden="true" viewBox="0 0 20 20"><path class="play-icon" d="M5 3v14l12-7z"/><path class="pause-icon" d="M4 3h4v14H4zM12 3h4v14h-4z"/></svg>
+            <span class="play" data-en="Play both">同步播放</span>
+            <span class="pause" data-en="Pause">暂停</span>
+            <span class="resume" data-en="Resume">继续播放</span>
+            <span class="replay" data-en="Replay">重新播放</span>
+          </button>
+          <a class="motion-file" href="media/live-pair.mp4" data-en="Open the comparison video">打开对比视频</a>
+        </div>
+      </div>
+      <div class="slide" data-screen="folders">
+        <a class="folder-preview" href="media/mac-folders-zh.webp" data-href="media/mac-folders-en.webp" target="_blank" rel="noopener" aria-label="放大查看 Mac 文件夹和传输状态" data-label="Enlarge the Mac folders and transfer status">
+          <img class="desktop" loading="lazy" src="media/mac-folders-zh.webp" data-src="media/mac-folders-en.webp" alt="Mac 文件夹列表和照片网格，向上箭头标出正在传输的照片" data-alt="Mac folders and photo grid with up arrows on photos being transferred">
+        </a>
+      </div>
       <div class="slide pair" data-screen="gallery">
         <img class="handset" loading="lazy" src="media/iphone-torii-info.webp" data-src="media/iphone-torii-en-US.webp" alt="iPhone 中的照片备份记录" data-alt="Backup details on iPhone">
         <img class="handset" loading="lazy" src="media/pixel-torii.webp" alt="Pixel 本地相册里的同一张照片" data-alt="The same image in the Pixel gallery">
@@ -94,17 +119,17 @@
         <p data-en="When space runs low, BackupDuck uses Google Photos to remove local copies already backed up to the cloud. This makes room for the next batch, even if your library is larger than your Pixel’s storage.">Pixel 空间不足时，备份鸭会通过 Google 相册自动移除已备份到云端的本地副本，腾出空间继续接收照片和视频。即使图库比 Pixel 的可用空间大，也能分批备份。</p>
         <p data-en="Auto cleanup (experimental) requires Accessibility access.">开启「自动回收（实验）」需要授予无障碍权限。</p>
       </details>
-      <details name="feature" data-screen="library">
+      <details name="feature" data-screen="live">
         <summary data-en="Play Live Photos on Pixel">保留实况照片的动态效果</summary>
-        <p data-en="BackupDuck sends both the still image and video from each Live Photo. Your Pixel gallery can play supported formats as motion photos.">备份鸭把实况照片的原图和视频一起传到 Pixel。格式兼容时，你可以在 Pixel 相册里播放动态照片。</p>
+        <p data-en="BackupDuck sends the photo and its paired video together. Your Pixel can play compatible Live Photos as motion photos. This demo plays the original iPhone clip alongside the video from the Pixel motion photo.">备份鸭把实况照片的原图和视频一起传到 Pixel。格式兼容时，Pixel 相册可以播放动态照片。示例同步播放 iPhone 原片和 Pixel 动态照片中的视频。</p>
       </details>
-      <details name="feature" data-screen="mac">
-        <summary data-en="Back up folders and SD cards">从 Mac、移动硬盘或 SD 卡备份</summary>
-        <p data-en="Select a folder on your Mac, external drive or SD card. BackupDuck scans its subfolders for photos and videos and checks again when you reconnect the drive or card.">在 Mac 上选一个文件夹，备份鸭会扫描里面的照片和视频，包括子文件夹中的内容。重新接入硬盘或 SD 卡后会再次扫描。</p>
+      <details name="feature" data-screen="folders">
+        <summary data-en="Back up folders, drives and SD cards">从 Mac、移动硬盘或 SD 卡备份</summary>
+        <p data-en="Add folders from your Mac, external drive or SD card. BackupDuck scans subfolders and checks again when you reconnect a drive. An up arrow marks each photo being sent.">在 Mac 上添加本机、移动硬盘或 SD 卡里的文件夹。备份鸭会扫描子文件夹，重新接入设备后再扫描。照片上的向上箭头表示正在传输。</p>
       </details>
       <details name="feature" data-screen="gallery">
         <summary data-en="Check the status of each photo">查看每张照片的备份进度</summary>
-        <p data-en="Photo details show when your Pixel received the file and saved it to the gallery. Check Google Photos for cloud backup status.">照片详情会显示 Pixel 收到照片和存进相册的时间。云端备份状态在 Google 相册里查看。</p>
+        <p data-en="On the left, iPhone shows when your Pixel received the photo and saved it to the gallery. On the right, the same photo appears on Pixel. Check Google Photos for cloud backup status.">左侧的 iPhone 记录了 Pixel 收到照片和存进相册的时间，右侧是 Pixel 相册里的同一张照片。云端备份状态请在 Google 相册里查看。</p>
       </details>
     </div>
   </div>
@@ -200,6 +225,9 @@
   <a class="brand" href="#top"><img src="icon.png?v=f93dcbadef" width="36" height="36" alt=""><span data-en="BackupDuck">备份鸭</span></a>
   <div><a href="privacy.html" data-en="Privacy">隐私政策</a><a href="subscription-terms.html#zh-hans" id="terms" data-en="Pro terms">订阅条款</a><a href="https://github.com/qhhonx/backupduck">GitHub ↗</a><a href="https://t.me/+MCA62rlSwZplMGI1" data-en="Community ↗">用户社区 ↗</a><a href="https://github.com/qhhonx/backupduck/issues" data-en="Feedback ↗">反馈 ↗</a></div>
 </footer>
+<div hidden>
+  <div class="slide" data-tour="library"><img class="handset" loading="lazy" src="media/library-zh.webp" data-src="media/library-en.webp" alt="iPhone 照片图库" data-alt="iPhone photo library"></div>
+</div>
 <dialog aria-labelledby="demo-title">
   <button class="close round" aria-label="关闭" data-label="Close"><svg><use href="#close"/></svg></button>
   <div class="screen"></div>

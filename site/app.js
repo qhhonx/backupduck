@@ -93,10 +93,40 @@ previews.forEach((button,i) => {
   };
 });
 
+const motion = one("#motion-pair");
+const playback = one(".playback");
+function playComparison() {
+  motion.play().catch(error => {
+    if (error.name !== "AbortError" && motion.error) showVideoLink();
+  });
+}
+function showVideoLink() {
+  playback.hidden = true;
+  one(".motion-file").classList.add("visible");
+}
+motion.onerror = showVideoLink;
+motion.onplay = () => playback.dataset.state = "pause";
+motion.onpause = () => playback.dataset.state = motion.currentTime ? "resume" : "play";
+motion.onended = () => playback.dataset.state = "replay";
+playback.onclick = () => motion.paused ? playComparison() : motion.pause();
+motion.onclick = () => playback.click();
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) motion.pause();
+});
+
 const slides = all(".exhibit .slide");
 const chapters = all(".chapters details");
 chapters.forEach(chapter => {
   chapter.ontoggle = () => {
+    if (chapter.dataset.screen === "live") {
+      if (!chapter.open) {
+        motion.pause();
+        if (motion.currentTime) motion.currentTime = 0;
+        playback.dataset.state = "play";
+      } else if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        playComparison();
+      }
+    }
     if (!chapter.open) return;
     chapters.forEach(other => { if (chapter !== other) other.open = false; });
     slides.forEach(slide => slide.classList.toggle("current", slide.dataset.screen === chapter.dataset.screen));
@@ -113,7 +143,8 @@ let current = 0;
 function step(index) {
   current = index;
   const [image,zh,english,body,translation] = story[index];
-  const slide = slides.find(item => item.dataset.screen === image).cloneNode(true);
+  const source = one('[data-tour="' + image + '"]') || slides.find(item => item.dataset.screen === image);
+  const slide = source.cloneNode(true);
   slide.classList.add("current");
   slide.querySelectorAll("img").forEach(img => img.loading = "eager");
   one(".screen").replaceChildren(slide);
@@ -126,6 +157,7 @@ function step(index) {
 one(".tour").onclick = event => {
   if (!dialog.showModal) return;
   event.preventDefault();
+  motion.pause();
   step(0);
   dialog.showModal();
 };
