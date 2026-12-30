@@ -1,3 +1,15 @@
+# 0.7.2 — build 96
+
+- iPhone and Mac spend less time waiting between transfers in large libraries.
+  Recent backups refresh as receipts arrive. Interrupted photo exports and
+  edited photos can recover without losing the queue.
+- Senders pause when Pixel runs low on space and check for room before resuming.
+- Pixel reserves space to save large videos to the gallery before accepting
+  smaller transfers. Automatic cleanup can wake devices without a secure lock,
+  allows more time between small releases and checks retained originals faster.
+- More Live Photos with older QuickTime clips can be published without
+  re-encoding the image or video.
+
 # 0.7.1 — build 93
 
 - iPhone keeps the launch background while restoring the saved Pixel connection.

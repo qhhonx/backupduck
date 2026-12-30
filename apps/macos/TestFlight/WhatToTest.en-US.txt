@@ -1,7 +1,6 @@
-BackupDuck 0.6.1 requires macOS 15 or later.
+BackupDuck 0.7.2 requires macOS 15 or later.
 
-Please try:
-- Open a large local folder or SD card, scroll and zoom, then return to the same folder. Check how quickly thumbnails reappear.
-- Select a folder photo, press Space to open it, then press Space again to return to the grid.
-- Back up several files from a folder. The Backup page and menu should keep showing backup in progress while more files are being prepared.
-- Open Photo Library and check that recent photos appear while the rest of the library loads.
+Update BackupDuck on Pixel to 0.7.2 as well.
+• Back up photos and Live Photos in a row. Check that the Recently Backed Up section updates as items arrive.
+• Reopen BackupDuck after an interruption and check that unfinished tasks resume.
+• If Pixel runs low on space, check that transfers resume once space is available and that large videos already received take priority when saving to the gallery.
