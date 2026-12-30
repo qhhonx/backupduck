@@ -35,6 +35,53 @@ import XCTest
     return try XCTUnwrap(searches.first, file: file, line: line)
   }
 
+  func testPairedEmptyOverviewCentersDuckInDetailColumn() async throws {
+    let scenario = try XCTUnwrap(Scenario.loadAll().first { $0.id == "records.empty" })
+    let model = scenario.makeModel(core: MacCatalogApp.core, credentials: MacCatalogApp.credentials)
+    await model.open()
+    defer { model.stop() }
+    let folders = FolderSources(backup: model)
+    folders.previewRows = []
+    XCTAssertEqual(folders.hubStatus, .empty)
+    for (width, dark) in [(CGFloat(960), false), (CGFloat(430), true)] {
+      let content = MacHub(model: model, folders: folders, pair: {}, sources: {}, showTransfers: { _ in })
+        .environment(\.locale, Locale(identifier: dark ? "en" : "zh-Hans"))
+        .environment(\.dynamicTypeSize, dark ? .xLarge : .large)
+        .environment(\.colorScheme, dark ? .dark : .light)
+        .frame(width: width, height: 620)
+      let host = NSHostingView(rootView: content)
+      let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 620),
+        styleMask: [.titled], backing: .buffered, defer: false)
+      windows.append(window)
+      window.contentView = host
+      window.makeKeyAndOrderFront(nil)
+      await settle()
+      host.layoutSubtreeIfNeeded()
+      let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+      host.cacheDisplay(in: host.bounds, to: bitmap)
+      let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+      let rendered = try XCTUnwrap(NSBitmapImageRep(data: data))
+      let capture = XCTAttachment(data: data, uniformTypeIdentifier: "public.png")
+      capture.name = "Empty overview at \(Int(width))"
+      capture.lifetime = .keepAlways
+      add(capture)
+      // Measure the rendered illustration, not the full-width scroll view.
+      var left = bitmap.pixelsWide, right = 0
+      for y in stride(from: 0, to: bitmap.pixelsHigh, by: 4) {
+        for x in stride(from: 0, to: bitmap.pixelsWide, by: 4) {
+          guard let pixel = rendered.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+            pixel.redComponent > 0.8, pixel.greenComponent > 0.5, pixel.blueComponent < 0.4 else { continue }
+          left = min(x, left)
+          right = max(x, right)
+        }
+      }
+      XCTAssertLessThan(left, right)
+      let scale = CGFloat(bitmap.pixelsWide) / width
+      XCTAssertEqual(CGFloat(left + right) / (2 * scale), width / 2, accuracy: 12)
+      window.orderOut(nil)
+    }
+  }
+
   func testWorkspaceRetainsSettingsDetailAcrossDestinations() async throws {
     let scenario = try XCTUnwrap(Scenario.loadAll().first { $0.id == "records.toolbar-all" })
     let model = scenario.makeModel(core: MacCatalogApp.core, credentials: MacCatalogApp.credentials)

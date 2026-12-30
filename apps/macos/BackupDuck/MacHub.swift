@@ -106,7 +106,7 @@ struct MacHub: View {
     case .empty:
       DuckEmptyState(pose: .empty, title: "hub_empty", note: "hub_empty_note") {
         Button("records_title") { showTransfers("all") }.buttonStyle(.bordered)
-      }
+      }.frame(maxWidth: .infinity, alignment: .center)
     }
   }
 

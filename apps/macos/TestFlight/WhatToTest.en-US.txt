@@ -1,4 +1,5 @@
 BackupDuck 0.7.2 requires macOS 15 or later.
+Fixed an issue that placed the empty backup overview too far to the left in wide windows.
 
 Update BackupDuck on Pixel to 0.7.2 as well.
 • Back up photos and Live Photos in a row. Check that the Recently Backed Up section updates as items arrive.
